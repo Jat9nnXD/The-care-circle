@@ -1,7 +1,13 @@
 /* Complete API client for The Care Circle backend (FastAPI) */
 
-const API_BASE = (import.meta.env.VITE_API_URL || "http://localhost:8000").replace(/\/+$/, "");
+const DEFAULT_API_BASE = import.meta.env.DEV ? "http://localhost:8000" : "";
+const API_BASE = (import.meta.env.VITE_API_URL ?? DEFAULT_API_BASE).replace(/\/+$/, "");
 const REQUEST_TIMEOUT_MS = 12000;
+let authToken = null;
+
+export function setAuthToken(token) {
+  authToken = token || null;
+}
 
 async function requestJson(path, options = {}) {
   const controller = new AbortController();
@@ -12,6 +18,7 @@ async function requestJson(path, options = {}) {
       ...options,
       headers: {
         "Content-Type": "application/json",
+        ...(authToken ? { Authorization: `Bearer ${authToken}` } : {}),
         ...(options.headers || {}),
       },
       signal: controller.signal,
@@ -45,6 +52,29 @@ async function requestJson(path, options = {}) {
 
 export function getApiBaseUrl() {
   return API_BASE;
+}
+
+/* ---------- Phone + OTP Auth ---------- */
+export function sendOtp(payload) {
+  return requestJson("/api/auth/send-otp", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function verifyOtp(payload) {
+  return requestJson("/api/auth/verify-otp", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function fetchCurrentUser() {
+  return requestJson("/api/auth/me");
+}
+
+export function logoutUser() {
+  return requestJson("/api/auth/logout", { method: "POST" });
 }
 
 /* ---------- Health & Profiles ---------- */

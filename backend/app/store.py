@@ -6,6 +6,8 @@ IMPORTANT: This layer is intentionally isolated so we can swap it to Supabase
 """
 
 from datetime import datetime, timedelta, timezone
+import hashlib
+import secrets
 import time
 import uuid
 
@@ -54,6 +56,21 @@ def _make_initials(name: str) -> str:
     parts = name.strip().split()
     letters = "".join(part[0].upper() for part in parts[:2] if part)
     return letters or "TP"
+
+
+def normalize_phone(raw: str) -> str:
+    digits = "".join(ch for ch in raw if ch.isdigit())
+    if len(digits) == 10:
+        return f"+91{digits}"
+    if len(digits) > 10 and raw.strip().startswith("+"):
+        return f"+{digits}"
+    if len(digits) == 12 and digits.startswith("91"):
+        return f"+{digits}"
+    return f"+{digits}" if digits else raw.strip()
+
+
+def _hash_otp(phone: str, otp: str) -> str:
+    return hashlib.sha256(f"{phone}:{otp}".encode("utf-8")).hexdigest()
 
 
 class CareCircleStore:
@@ -310,6 +327,8 @@ class CareCircleStore:
             ),
         ]
         self.pharmacy_orders: list[PharmacyOrder] = []
+        self.otp_codes: dict[str, dict] = {}
+        self.user_sessions: dict[str, dict] = {}
 
         today = datetime.now().date()
         self.medications: list[Medication] = [
@@ -994,6 +1013,110 @@ class CareCircleStore:
                         message=msg,
                     )
         return reminded
+
+    # ---------- Phone + OTP Authentication ----------
+    def get_profile_by_phone(self, phone: str) -> Profile | None:
+        target = normalize_phone(phone)
+        return next(
+            (p for p in self.profiles.values() if normalize_phone(p.phone) == target),
+            None,
+        )
+
+    def register_profile(
+        self,
+        phone: str,
+        name: str,
+        role: UserRole = "older_adult",
+        age: int | None = None,
+        blood_group: str | None = None,
+    ) -> Profile:
+        norm_phone = normalize_phone(phone)
+        if self.get_profile_by_phone(norm_phone):
+            raise ValueError("Phone number is already registered.")
+        user_id = f"user-{uuid.uuid4().hex[:8]}"
+        role_labels = {
+            "older_adult": "Older Adult",
+            "family": "Family Member",
+            "caregiver": "Caregiver",
+        }
+        subtitles = {
+            "older_adult": "Manage medicines, appointments & talk to Care Circle",
+            "family": "Coordinate care, medications & appointments",
+            "caregiver": "Track assigned tasks, medicines & alerts",
+        }
+        profile = Profile(
+            id=user_id,
+            role=role,
+            initials=_make_initials(name),
+            name=name.strip(),
+            role_label=role_labels[role],
+            subtitle=subtitles[role],
+            phone=norm_phone,
+        )
+        self.profiles[user_id] = profile
+        if role == "older_adult":
+            self.medical_histories[user_id] = MedicalHistory(
+                patient_id=user_id,
+                patient_name=profile.name,
+                age=age or 65,
+                blood_group=(blood_group or "Not specified").strip(),
+                weight="Not specified",
+                primary_doctor="Not assigned yet",
+                clinic_name="Not specified",
+                doctor_phone="",
+                allergies=[],
+                conditions=[],
+                medicines=[],
+                recent_visits=[],
+                updated_at=utc_now_iso(),
+            )
+        return profile
+
+    def create_otp(self, phone: str, mode: str) -> tuple[str, str]:
+        norm_phone = normalize_phone(phone)
+        raw_otp = f"{secrets.randbelow(1000000):06d}"
+        self.otp_codes[norm_phone] = {
+            "otp_hash": _hash_otp(norm_phone, raw_otp),
+            "mode": mode,
+            "expires_at": time.time() + 300,
+            "attempts": 0,
+        }
+        return norm_phone, raw_otp
+
+    def verify_otp(self, phone: str, otp: str, mode: str) -> str:
+        norm_phone = normalize_phone(phone)
+        record = self.otp_codes.get(norm_phone)
+        if not record or record["mode"] != mode:
+            raise ValueError("No active OTP found for this phone number. Please request a new OTP.")
+        if time.time() > record["expires_at"]:
+            self.otp_codes.pop(norm_phone, None)
+            raise ValueError("OTP has expired. Please request a new OTP.")
+        if record["attempts"] >= 5:
+            self.otp_codes.pop(norm_phone, None)
+            raise ValueError("Too many invalid OTP attempts. Please request a new OTP.")
+        if record["otp_hash"] != _hash_otp(norm_phone, otp.strip()):
+            record["attempts"] += 1
+            raise ValueError("Invalid OTP code. Please check and try again.")
+        self.otp_codes.pop(norm_phone, None)
+        return norm_phone
+
+    def create_session(self, user_id: str) -> str:
+        token = secrets.token_urlsafe(32)
+        self.user_sessions[token] = {
+            "user_id": user_id,
+            "expires_at": time.time() + 86400 * 7,
+        }
+        return token
+
+    def get_session_user(self, token: str) -> Profile | None:
+        session = self.user_sessions.get(token)
+        if not session or time.time() > session["expires_at"]:
+            self.user_sessions.pop(token, None)
+            return None
+        return self.profiles.get(session["user_id"])
+
+    def delete_session(self, token: str) -> None:
+        self.user_sessions.pop(token, None)
 
 
 if config.SUPABASE_ENABLED:

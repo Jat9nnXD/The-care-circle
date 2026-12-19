@@ -64,6 +64,37 @@ const QUICK_HELP_OPTIONS = [
   },
 ];
 
+const CATEGORY_FACILITY_OPTIONS = {
+  Groceries: {
+    heading: "Choose Grocery Platform (Coordinated by Family)",
+    note: "Your family or caregiver will place this order on your chosen platform — Care Circle does not place live Blinkit/BigBasket/Instamart orders.",
+    options: [
+      { id: "Blinkit", label: "Blinkit", sub: "10–15 min quick delivery" },
+      { id: "BigBasket", label: "BigBasket", sub: "Scheduled & fresh groceries" },
+      { id: "Swiggy Instamart", label: "Swiggy Instamart", sub: "Express daily essentials" },
+    ],
+  },
+  Transport: {
+    heading: "Choose Transport Facility",
+    note: "Care Circle coordinates this ride with your family/caregiver — it does not automatically book Uber, Ola, or Rapido.",
+    options: [
+      { id: "Uber Auto", label: "Uber Auto", sub: "Auto-rickshaw via Uber" },
+      { id: "Ola Auto", label: "Ola Auto", sub: "Auto-rickshaw via Ola" },
+      { id: "Rapido Auto", label: "Rapido Auto", sub: "Auto-rickshaw via Rapido" },
+      { id: "Personal Cab", label: "Personal Cab", sub: "Private cab with caregiver" },
+    ],
+  },
+  "Home Help": {
+    heading: "Select Home Help Service & Estimated Rate",
+    note: "Estimated local caregiver rates shown for planning; your family confirms final arrangement.",
+    options: [
+      { id: "Basic Home Help (₹250/hr)", label: "Basic Home Help", sub: "₹250 / hr · Chores & water" },
+      { id: "Mobility & Meal Support (₹350/hr)", label: "Mobility & Meals", sub: "₹350 / hr · Walking & meals" },
+      { id: "Half-Day Assistant (₹900 / 4 hrs)", label: "Half-Day Care", sub: "₹900 / 4 hrs · Extended help" },
+    ],
+  },
+};
+
 const STATUS_FILTER_KEYS = Object.keys(REQUEST_STATUS_META);
 
 const DEFAULT_BOOKING_DISCLAIMER =
@@ -107,6 +138,7 @@ export default function OlderAdultView({
   const medStorageKey = `care_circle_taken_meds_${todayKey}`;
 
   const [selectedCategory, setSelectedCategory] = useState("Transport");
+  const [selectedFacility, setSelectedFacility] = useState("Uber Auto");
   const [requestText, setRequestText] = useState("");
   const [analysis, setAnalysis] = useState(null);
   const [destination, setDestination] = useState("");
@@ -260,11 +292,12 @@ export default function OlderAdultView({
     setSubmitting(true);
     setHelpError("");
     try {
+      const detailSuffix = selectedFacility ? ` · Preferred option: ${selectedFacility}` : "";
       await onCreateRequest({
         patient_id: "older_adult",
         category: analysis.category,
         title: analysis.description || requestText.trim(),
-        details: `Requested by ${user?.name || "Asha Mehta"} (${analysis.category}).`,
+        details: `Requested by ${user?.name || "Asha Mehta"} (${analysis.category})${detailSuffix}.`,
         destination: destination.trim(),
         preferred_time: preferredTime.trim(),
         urgency: analysis.urgency || "Normal",
@@ -427,6 +460,7 @@ export default function OlderAdultView({
                       className={`choice-btn ${selectedCategory === opt.id ? "active" : ""}`}
                       onClick={() => {
                         setSelectedCategory(opt.id);
+                        setSelectedFacility(CATEGORY_FACILITY_OPTIONS[opt.id]?.options?.[0]?.id || "");
                         setRequestText(opt.prompt);
                         setHelpError("");
                         setHelpSuccess("");
@@ -594,11 +628,20 @@ export default function OlderAdultView({
 
     return (
       <>
-        <div>
-          <h1 className="page-heading">Get Help</h1>
-          <p className="page-lead">
-            Speak or type what you need. We check for missing details like destination and time before sending to your family.
-          </p>
+        <div className="row-between" style={{ alignItems: "flex-start" }}>
+          <div>
+            <h1 className="page-heading">Get Help</h1>
+            <p className="page-lead">
+              Speak or type what you need. We check for missing details like destination and time before sending to your family.
+            </p>
+          </div>
+          <button
+            type="button"
+            className="btn-outline-sm"
+            onClick={() => onTabChange("home")}
+          >
+            Back to Home
+          </button>
         </div>
 
         {helpSuccess && (
@@ -627,6 +670,7 @@ export default function OlderAdultView({
                         aria-pressed={selectedCategory === opt.id}
                         onClick={() => {
                           setSelectedCategory(opt.id);
+                          setSelectedFacility(CATEGORY_FACILITY_OPTIONS[opt.id]?.options?.[0]?.id || "");
                           setRequestText(opt.prompt);
                           setHelpError("");
                         }}
@@ -637,6 +681,30 @@ export default function OlderAdultView({
                     );
                   })}
                 </div>
+
+                {CATEGORY_FACILITY_OPTIONS[selectedCategory] && (
+                  <div className="panel-tint notice-enter" style={{ marginBottom: 14, padding: 14 }}>
+                    <p className="field-label" style={{ marginBottom: 8 }}>
+                      {CATEGORY_FACILITY_OPTIONS[selectedCategory].heading}
+                    </p>
+                    <div className="chip-grid" style={{ marginBottom: 8 }}>
+                      {CATEGORY_FACILITY_OPTIONS[selectedCategory].options.map((opt) => (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          className={`choice-btn ${selectedFacility === opt.id ? "active" : ""}`}
+                          aria-pressed={selectedFacility === opt.id}
+                          style={{ flexDirection: "column", alignItems: "flex-start", gap: 2, padding: "10px 12px" }}
+                          onClick={() => setSelectedFacility(opt.id)}
+                        >
+                          <span style={{ fontWeight: 650 }}>{opt.label}</span>
+                          <span className="field-note" style={{ fontSize: "0.78rem" }}>{opt.sub}</span>
+                        </button>
+                      ))}
+                    </div>
+                    <p className="field-note">{CATEGORY_FACILITY_OPTIONS[selectedCategory].note}</p>
+                  </div>
+                )}
 
                 {selectedCategory === "Medicines" && (
                   <div className="pharmacy-shortcut notice-enter">

@@ -6,6 +6,8 @@ down and sensitive medical data is never exposed to public client keys.
 """
 
 from datetime import datetime, timedelta, timezone
+import hashlib
+import secrets
 import uuid
 from typing import Any
 
@@ -51,6 +53,21 @@ def _iso_to_epoch(value: str) -> float:
 def _make_initials(name: str) -> str:
     parts = name.strip().split()
     return "".join(part[0].upper() for part in parts[:2] if part) or "TP"
+
+
+def _normalize_phone(raw: str) -> str:
+    digits = "".join(ch for ch in raw if ch.isdigit())
+    if len(digits) == 10:
+        return f"+91{digits}"
+    if len(digits) > 10 and raw.strip().startswith("+"):
+        return f"+{digits}"
+    if len(digits) == 12 and digits.startswith("91"):
+        return f"+{digits}"
+    return f"+{digits}" if digits else raw.strip()
+
+
+def _hash_otp(phone: str, otp: str) -> str:
+    return hashlib.sha256(f"{phone}:{otp}".encode("utf-8")).hexdigest()
 
 
 def _row_to_request(row: dict[str, Any]) -> CareRequest:
@@ -1125,3 +1142,190 @@ class SupabaseStore:
                 for role in ("older_adult", "family", "caregiver"):
                     self.add_notification(role, None, "warning", "Upcoming doctor appointment", msg)  # type: ignore[arg-type]
         return reminded
+
+    # ---------- Phone + OTP Authentication ----------
+    def get_profile_by_phone(self, phone: str) -> Profile | None:
+        target = _normalize_phone(phone)
+        profiles = self.list_profiles()
+        return next((p for p in profiles if _normalize_phone(p.phone) == target), None)
+
+    def register_profile(
+        self,
+        phone: str,
+        name: str,
+        role: UserRole = "older_adult",
+        age: int | None = None,
+        blood_group: str | None = None,
+    ) -> Profile:
+        norm_phone = _normalize_phone(phone)
+        if self.get_profile_by_phone(norm_phone):
+            raise ValueError("Phone number is already registered.")
+        user_id = f"user-{uuid.uuid4().hex[:8]}"
+        role_labels = {
+            "older_adult": "Older Adult",
+            "family": "Family Member",
+            "caregiver": "Caregiver",
+        }
+        subtitles = {
+            "older_adult": "Manage medicines, appointments & talk to Care Circle",
+            "family": "Coordinate care, medications & appointments",
+            "caregiver": "Track assigned tasks, medicines & alerts",
+        }
+        body = {
+            "id": user_id,
+            "role": role,
+            "initials": _make_initials(name),
+            "name": name.strip(),
+            "role_label": role_labels[role],
+            "subtitle": subtitles[role],
+            "phone": norm_phone,
+        }
+        rows = self._request("POST", "profiles", json_body=body)
+        r = rows[0]
+        if role == "older_adult":
+            med_body = {
+                "patient_id": user_id,
+                "patient_name": r["name"],
+                "age": age or 65,
+                "blood_group": (blood_group or "Not specified").strip(),
+                "weight": "Not specified",
+                "primary_doctor": "Not assigned yet",
+                "clinic_name": "Not specified",
+                "doctor_phone": "",
+                "allergies": [],
+                "conditions": [],
+                "medicines": [],
+                "recent_visits": [],
+                "updated_at": utc_now_iso(),
+            }
+            self._request("POST", "medical_histories", json_body=med_body)
+        return Profile(
+            id=r["id"],
+            role=r["role"],
+            initials=r["initials"],
+            name=r["name"],
+            role_label=r["role_label"],
+            subtitle=r["subtitle"],
+            phone=r["phone"],
+        )
+
+    def create_otp(self, phone: str, mode: str) -> tuple[str, str]:
+        norm_phone = _normalize_phone(phone)
+        raw_otp = f"{secrets.randbelow(1000000):06d}"
+        expires_at = (datetime.now(timezone.utc) + timedelta(minutes=5)).isoformat()
+        body = {
+            "phone": norm_phone,
+            "otp_hash": _hash_otp(norm_phone, raw_otp),
+            "mode": mode,
+            "expires_at": expires_at,
+            "attempts": 0,
+            "created_at": utc_now_iso(),
+        }
+        try:
+            existing = self._request("GET", "otp_codes", params={"phone": f"eq.{norm_phone}"})
+            if existing:
+                self._request("PATCH", "otp_codes", params={"phone": f"eq.{norm_phone}"}, json_body=body)
+            else:
+                self._request("POST", "otp_codes", json_body=body)
+            self.pending_migrations.discard("otp_codes")
+            return norm_phone, raw_otp
+        except httpx.HTTPStatusError as exc:
+            if self._is_missing_table_error(exc):
+                self.pending_migrations.add("otp_codes")
+                mem = self._get_fallback_mem()
+                mem.otp_codes[norm_phone] = {
+                    "otp_hash": body["otp_hash"],
+                    "mode": mode,
+                    "expires_at": datetime.now(timezone.utc).timestamp() + 300,
+                    "attempts": 0,
+                }
+                return norm_phone, raw_otp
+            raise
+
+    def verify_otp(self, phone: str, otp: str, mode: str) -> str:
+        norm_phone = _normalize_phone(phone)
+        if "otp_codes" in self.pending_migrations:
+            return self._get_fallback_mem().verify_otp(phone, otp, mode)
+        try:
+            rows = self._request("GET", "otp_codes", params={"phone": f"eq.{norm_phone}"})
+        except httpx.HTTPStatusError as exc:
+            if self._is_missing_table_error(exc):
+                self.pending_migrations.add("otp_codes")
+                return self._get_fallback_mem().verify_otp(phone, otp, mode)
+            raise
+        if not rows or rows[0]["mode"] != mode:
+            raise ValueError("No active OTP found for this phone number. Please request a new OTP.")
+        record = rows[0]
+        if datetime.now(timezone.utc).timestamp() > _iso_to_epoch(str(record["expires_at"])):
+            self._request("DELETE", "otp_codes", params={"phone": f"eq.{norm_phone}"})
+            raise ValueError("OTP has expired. Please request a new OTP.")
+        if int(record.get("attempts", 0)) >= 5:
+            self._request("DELETE", "otp_codes", params={"phone": f"eq.{norm_phone}"})
+            raise ValueError("Too many invalid OTP attempts. Please request a new OTP.")
+        if record["otp_hash"] != _hash_otp(norm_phone, otp.strip()):
+            self._request(
+                "PATCH",
+                "otp_codes",
+                params={"phone": f"eq.{norm_phone}"},
+                json_body={"attempts": int(record.get("attempts", 0)) + 1},
+            )
+            raise ValueError("Invalid OTP code. Please check and try again.")
+        self._request("DELETE", "otp_codes", params={"phone": f"eq.{norm_phone}"})
+        return norm_phone
+
+    def create_session(self, user_id: str) -> str:
+        token = secrets.token_urlsafe(32)
+        expires_at = (datetime.now(timezone.utc) + timedelta(days=7)).isoformat()
+        try:
+            self._request(
+                "POST",
+                "user_sessions",
+                json_body={"token": token, "user_id": user_id, "expires_at": expires_at},
+            )
+            self.pending_migrations.discard("user_sessions")
+            return token
+        except httpx.HTTPStatusError as exc:
+            if self._is_missing_table_error(exc):
+                self.pending_migrations.add("user_sessions")
+                mem = self._get_fallback_mem()
+                mem.user_sessions[token] = {
+                    "user_id": user_id,
+                    "expires_at": datetime.now(timezone.utc).timestamp() + 86400 * 7,
+                }
+                return token
+            raise
+
+    def get_session_user(self, token: str) -> Profile | None:
+        if "user_sessions" in self.pending_migrations:
+            sess = self._get_fallback_mem().user_sessions.get(token)
+            if not sess:
+                return None
+            return self.get_profile(sess["user_id"])
+        try:
+            rows = self._request("GET", "user_sessions", params={"token": f"eq.{token}"})
+        except httpx.HTTPStatusError as exc:
+            if self._is_missing_table_error(exc):
+                self.pending_migrations.add("user_sessions")
+                sess = self._get_fallback_mem().user_sessions.get(token)
+                return self.get_profile(sess["user_id"]) if sess else None
+            raise
+        if not rows:
+            return None
+        sess = rows[0]
+        if datetime.now(timezone.utc).timestamp() > _iso_to_epoch(str(sess["expires_at"])):
+            self._request("DELETE", "user_sessions", params={"token": f"eq.{token}"})
+            return None
+        return self.get_profile(sess["user_id"])
+
+    def delete_session(self, token: str) -> None:
+        if "user_sessions" in self.pending_migrations:
+            self._get_fallback_mem().user_sessions.pop(token, None)
+            return
+        try:
+            self._request("DELETE", "user_sessions", params={"token": f"eq.{token}"})
+        except httpx.HTTPStatusError as exc:
+            if self._is_missing_table_error(exc):
+                self.pending_migrations.add("user_sessions")
+                self._get_fallback_mem().user_sessions.pop(token, None)
+                return
+            raise

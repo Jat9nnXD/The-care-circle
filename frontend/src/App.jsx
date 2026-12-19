@@ -34,6 +34,7 @@ import {
   fetchAppointments,
   fetchAuthorisedPeople,
   fetchCheckIns,
+  fetchCurrentUser,
   fetchMedicalHistory,
   fetchMedicationLogs,
   fetchMedications,
@@ -42,10 +43,12 @@ import {
   fetchPharmacyOrders,
   fetchRequests,
   logMedication,
+  logoutUser,
   markAllNotificationsRead,
   markNotificationRead,
   runEscalationCheck,
   sendAssistantChat,
+  setAuthToken,
   updateAppointment,
   updateCareRequestStatus,
   updatePharmacyOrderStatus,
@@ -123,20 +126,28 @@ function localAnalyzeFallback(payload) {
   };
 }
 
-const SESSION_USER_KEY = "care_circle_active_user";
+const SESSION_AUTH_KEY = "care_circle_auth_session";
 
-function readSessionUser() {
+function readStoredSession() {
   try {
-    const raw = sessionStorage.getItem(SESSION_USER_KEY);
-    return raw ? JSON.parse(raw) : null;
+    const raw = sessionStorage.getItem(SESSION_AUTH_KEY);
+    const parsed = raw ? JSON.parse(raw) : null;
+    if (parsed?.token && parsed?.user) {
+      setAuthToken(parsed.token);
+      return parsed;
+    }
+    return null;
   } catch {
     return null;
   }
 }
 
 export default function App() {
-  const [user, setUser] = useState(() => readSessionUser());
+  const initialSession = readStoredSession();
+  const [user, setUser] = useState(() => initialSession?.user || null);
   const [activeTab, setActiveTab] = useState("home");
+  const [olderAdultSubTab, setOlderAdultSubTab] = useState("home");
+  const activePatientId = user?.role === "older_adult" ? user.id : "older_adult";
 
   const [apiOnline, setApiOnline] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -187,15 +198,15 @@ export default function App() {
           nFam,
           nCare,
         ] = await Promise.all([
-          fetchMedicalHistory("older_adult"),
+          fetchMedicalHistory(activePatientId),
           fetchRequests(),
           fetchAuthorisedPeople(),
           fetchCheckIns(),
           fetchPharmacies(),
           fetchPharmacyOrders(),
-          fetchMedications("older_adult"),
-          fetchMedicationLogs("older_adult"),
-          fetchAppointments("older_adult"),
+          fetchMedications(activePatientId),
+          fetchMedicationLogs(activePatientId),
+          fetchAppointments(activePatientId),
           fetchNotifications("older_adult"),
           fetchNotifications("family"),
           fetchNotifications("caregiver"),
@@ -227,6 +238,26 @@ export default function App() {
 
     syncInFlightRef.current = run;
     return run;
+  }, [activePatientId]);
+
+  useEffect(() => {
+    if (!initialSession?.token) return;
+    fetchCurrentUser()
+      .then((verifiedUser) => {
+        setUser(verifiedUser);
+      })
+      .catch((err) => {
+        if (err?.status === 401) {
+          setAuthToken(null);
+          setUser(null);
+          try {
+            sessionStorage.removeItem(SESSION_AUTH_KEY);
+          } catch {
+            // Ignore storage errors
+          }
+        }
+      });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
@@ -254,31 +285,37 @@ export default function App() {
     };
   }, [syncAll]);
 
-  function handleLogin(profile) {
-    setUser(profile);
-    try {
-      sessionStorage.setItem(SESSION_USER_KEY, JSON.stringify(profile));
-    } catch {
-      // Ignore storage quota errors
+  function handleLogin(sessionOrProfile) {
+    const loggedInUser = sessionOrProfile?.user || sessionOrProfile;
+    const token = sessionOrProfile?.token || null;
+    if (token) {
+      setAuthToken(token);
+      try {
+        sessionStorage.setItem(SESSION_AUTH_KEY, JSON.stringify({ token, user: loggedInUser }));
+      } catch {
+        // Ignore storage quota errors
+      }
     }
-    setActiveTab(DEFAULT_TAB[profile.id] || "home");
+    setUser(loggedInUser);
+    setActiveTab(DEFAULT_TAB[loggedInUser.role] || "home");
+    setOlderAdultSubTab("home");
     syncAll({ quiet: true });
   }
 
   function handleSwitchUser(profile) {
     setUser(profile);
-    try {
-      sessionStorage.setItem(SESSION_USER_KEY, JSON.stringify(profile));
-    } catch {
-      // Ignore storage quota errors
-    }
-    setActiveTab(DEFAULT_TAB[profile.id] || "home");
+    setActiveTab(DEFAULT_TAB[profile.role] || "home");
+    setOlderAdultSubTab("home");
   }
 
   function handleLogout() {
+    logoutUser().catch(() => {
+      // Ignore logout network error
+    });
+    setAuthToken(null);
     setUser(null);
     try {
-      sessionStorage.removeItem(SESSION_USER_KEY);
+      sessionStorage.removeItem(SESSION_AUTH_KEY);
     } catch {
       // Ignore storage errors
     }
@@ -299,8 +336,9 @@ export default function App() {
 
   async function handleCreateRequest(payload) {
     let created;
+    const scopedPayload = { ...payload, patient_id: activePatientId };
     try {
-      created = normalizeRequest(await createCareRequest(payload));
+      created = normalizeRequest(await createCareRequest(scopedPayload));
       setApiOnline(true);
       setRequests((prev) => [created, ...prev.filter((item) => item.id !== created.id)]);
     } catch (error) {
@@ -308,7 +346,7 @@ export default function App() {
       setApiOnline(false);
       const localReq = normalizeRequest({
         id: `demo-req-${Date.now()}`,
-        ...payload,
+        ...scopedPayload,
         status: "pending",
         assigned_to: "Not assigned yet",
         created_at: new Date().toISOString(),
@@ -375,8 +413,9 @@ export default function App() {
   }
 
   async function handleCreateCheckIn(payload) {
+    const scopedPayload = { ...payload, patient_id: activePatientId };
     try {
-      const created = await createCheckIn(payload);
+      const created = await createCheckIn(scopedPayload);
       setApiOnline(true);
       setCheckIns((prev) => [created, ...prev.filter((item) => item.id !== created.id)]);
     } catch (error) {
@@ -385,8 +424,8 @@ export default function App() {
       setCheckIns((prev) => [
         {
           id: `demo-chk-${Date.now()}`,
-          patient_id: "older_adult",
-          patient_name: "Asha Mehta",
+          patient_id: activePatientId,
+          patient_name: user?.name || "Asha Mehta",
           state: payload.state,
           note: payload.state === "fine" ? "I am feeling fine today." : "I would like someone to check on me.",
           created_at: new Date().toISOString(),
@@ -571,7 +610,7 @@ export default function App() {
   }
 
   async function handleCreateMedication(payload) {
-    const created = await createMedication(payload);
+    const created = await createMedication({ ...payload, patient_id: activePatientId });
     setApiOnline(true);
     await syncAll({ quiet: true });
     return created;
@@ -584,14 +623,14 @@ export default function App() {
   }
 
   async function handleCheckMissedMedications() {
-    const missed = await checkMissedMedications("older_adult");
+    const missed = await checkMissedMedications(activePatientId);
     setApiOnline(true);
     await syncAll({ quiet: true });
     return missed;
   }
 
   async function handleCreateAppointment(payload) {
-    const created = await createAppointment(payload);
+    const created = await createAppointment({ ...payload, patient_id: activePatientId });
     setApiOnline(true);
     await syncAll({ quiet: true });
     return created;
@@ -611,14 +650,14 @@ export default function App() {
   }
 
   async function handleCheckAppointmentReminders() {
-    const reminded = await checkAppointmentReminders("older_adult");
+    const reminded = await checkAppointmentReminders(activePatientId);
     setApiOnline(true);
     await syncAll({ quiet: true });
     return reminded;
   }
 
   async function handleSendAssistantChat(payload) {
-    const result = await sendAssistantChat(payload);
+    const result = await sendAssistantChat({ ...payload, patient_id: activePatientId });
     setApiOnline(true);
     if (result?.escalated) {
       syncAll({ quiet: true });
@@ -698,8 +737,25 @@ export default function App() {
     },
   ];
 
+  function handlePrimaryTabChange(nextTab) {
+    setActiveTab(nextTab);
+    if (nextTab === "home") {
+      setOlderAdultSubTab("home");
+    }
+  }
+
   function mapLegacyTab(nextTab) {
-    if (["home", "medications", "search", "appointments", "assistant"].includes(nextTab)) {
+    if (nextTab === "help") {
+      setActiveTab("home");
+      setOlderAdultSubTab("help");
+      return;
+    }
+    if (nextTab === "home") {
+      setActiveTab("home");
+      setOlderAdultSubTab("home");
+      return;
+    }
+    if (["medications", "search", "appointments", "assistant"].includes(nextTab)) {
       setActiveTab(nextTab);
       return;
     }
@@ -715,7 +771,7 @@ export default function App() {
       user={user}
       navItems={navItems}
       activeTab={activeTab}
-      onTabChange={setActiveTab}
+      onTabChange={handlePrimaryTabChange}
       onSwitchUser={handleSwitchUser}
       onLogout={handleLogout}
       apiOnline={apiOnline}
@@ -774,10 +830,10 @@ export default function App() {
         </div>
       )}
 
-      {activeTab === "home" && user.id === "older_adult" && (
+      {activeTab === "home" && user.role === "older_adult" && (
         <OlderAdultView
           user={user}
-          activeTab="home"
+          activeTab={olderAdultSubTab}
           onTabChange={mapLegacyTab}
           medical={medical}
           requests={requests}
@@ -801,7 +857,7 @@ export default function App() {
         />
       )}
 
-      {activeTab === "home" && user.id === "family" && (
+      {activeTab === "home" && user.role === "family" && (
         <FamilyView
           user={user}
           activeTab="overview"
@@ -826,7 +882,7 @@ export default function App() {
         />
       )}
 
-      {activeTab === "home" && user.id === "caregiver" && (
+      {activeTab === "home" && user.role === "caregiver" && (
         <CaregiverView
           user={user}
           activeTab="tasks"

@@ -12,7 +12,7 @@ Interactive API test page (Swagger UI):
 from collections import defaultdict
 import time
 import httpx
-from fastapi import FastAPI, HTTPException, Query, Request
+from fastapi import FastAPI, Header, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
@@ -30,6 +30,7 @@ from .models import (
     AssistantChatResult,
     AuthorisedPerson,
     AuthorisedPersonCreate,
+    AuthSessionResult,
     CareRequest,
     CareRequestCreate,
     CheckIn,
@@ -51,8 +52,11 @@ from .models import (
     PharmacyOrderCreate,
     PharmacyOrderStatusUpdate,
     Profile,
+    SendOtpInput,
+    SendOtpResult,
     UpdateStatusInput,
     UserRole,
+    VerifyOtpInput,
 )
 from .store import store, utc_now_iso
 
@@ -157,6 +161,87 @@ def health_check() -> dict[str, object]:
         "request_count": len(store.list_requests()),
         "pending_migrations": sorted(getattr(store, "pending_migrations", set())),
     }
+
+
+# -------------------- Phone + OTP Authentication --------------------
+@app.post("/api/auth/send-otp", response_model=SendOtpResult, tags=["Auth"])
+def send_otp(payload: SendOtpInput, request: Request) -> SendOtpResult:
+    _check_rate_limit(request)
+    existing = store.get_profile_by_phone(payload.phone)
+    if payload.mode == "login" and not existing:
+        raise HTTPException(
+            status_code=404,
+            detail="This phone number is not registered yet. Please tap Register first.",
+        )
+    if payload.mode == "register" and existing:
+        raise HTTPException(
+            status_code=409,
+            detail="This phone number is already registered. Please log in instead.",
+        )
+
+    norm_phone, raw_otp = store.create_otp(payload.phone, payload.mode)
+    return SendOtpResult(
+        phone=norm_phone,
+        mode=payload.mode,
+        delivery_mode="dev_preview",
+        message=(
+            f"Development mode (no SMS gateway configured): "
+            f"use verification code {raw_otp} for {norm_phone}."
+        ),
+        dev_otp=raw_otp,
+        expires_in_seconds=300,
+    )
+
+
+@app.post("/api/auth/verify-otp", response_model=AuthSessionResult, tags=["Auth"])
+def verify_otp(payload: VerifyOtpInput, request: Request) -> AuthSessionResult:
+    _check_rate_limit(request)
+    try:
+        norm_phone = store.verify_otp(payload.phone, payload.otp, payload.mode)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    is_new_user = False
+    if payload.mode == "register":
+        if not payload.name or len(payload.name.strip()) < 2:
+            raise HTTPException(status_code=400, detail="Full name is required to register.")
+        try:
+            user = store.register_profile(
+                phone=norm_phone,
+                name=payload.name.strip(),
+                role=payload.role or "older_adult",
+                age=payload.age,
+                blood_group=payload.blood_group,
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        is_new_user = True
+    else:
+        user = store.get_profile_by_phone(norm_phone)
+        if not user:
+            raise HTTPException(status_code=404, detail="Account not found.")
+
+    token = store.create_session(user.id)
+    return AuthSessionResult(token=token, user=user, is_new_user=is_new_user)
+
+
+@app.get("/api/auth/me", response_model=Profile, tags=["Auth"])
+def get_current_user(authorization: str | None = Header(default=None)) -> Profile:
+    if not authorization or not authorization.lower().startswith("bearer "):
+        raise HTTPException(status_code=401, detail="Missing session token.")
+    token = authorization.split(" ", 1)[1].strip()
+    user = store.get_session_user(token)
+    if not user:
+        raise HTTPException(status_code=401, detail="Session expired or invalid.")
+    return user
+
+
+@app.post("/api/auth/logout", tags=["Auth"])
+def logout_user(authorization: str | None = Header(default=None)) -> dict[str, bool]:
+    if authorization and authorization.lower().startswith("bearer "):
+        token = authorization.split(" ", 1)[1].strip()
+        store.delete_session(token)
+    return {"ok": True}
 
 
 # -------------------- Profiles --------------------

@@ -439,3 +439,38 @@ class AssistantChatResult(BaseModel):
     escalation_message: Optional[str] = None
     suggested_tab: Optional[Literal["home", "medications", "search", "appointments", "assistant"]] = None
     safety_note: str
+
+
+# -------------------- Phone + OTP Authentication & Registration --------------------
+class SendOtpInput(BaseModel):
+    phone: str = Field(min_length=7, max_length=25)
+    mode: Literal["login", "register"] = "login"
+
+    _strip_phone = field_validator("phone")(_clean_text)
+
+
+class SendOtpResult(BaseModel):
+    phone: str
+    mode: Literal["login", "register"]
+    delivery_mode: Literal["sms", "dev_preview"]
+    message: str
+    dev_otp: Optional[str] = None
+    expires_in_seconds: int = 300
+
+
+class VerifyOtpInput(BaseModel):
+    phone: str = Field(min_length=7, max_length=25)
+    otp: str = Field(min_length=4, max_length=8)
+    mode: Literal["login", "register"] = "login"
+    name: Optional[str] = Field(default=None, max_length=80)
+    role: Optional[UserRole] = "older_adult"
+    age: Optional[int] = Field(default=None, ge=1, le=129)
+    blood_group: Optional[str] = Field(default=None, max_length=12)
+
+    _strip_auth = field_validator("phone", "otp")(_clean_text)
+
+
+class AuthSessionResult(BaseModel):
+    token: str
+    user: Profile
+    is_new_user: bool = False

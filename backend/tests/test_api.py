@@ -511,6 +511,74 @@ class CareCircleApiTests(unittest.TestCase):
             r_reset = self.client.post("/api/admin/reset-demo-data")
             self.assertEqual(r_reset.status_code, 403)
 
+    def test_phone_otp_register_login_and_logout(self) -> None:
+        # Unregistered login should fail cleanly
+        r_missing = self.client.post(
+            "/api/auth/send-otp",
+            json={"phone": "9999988888", "mode": "login"},
+        )
+        self.assertEqual(r_missing.status_code, 404)
+
+        # Register new user
+        r_reg_otp = self.client.post(
+            "/api/auth/send-otp",
+            json={"phone": "9999988888", "mode": "register"},
+        )
+        self.assertEqual(r_reg_otp.status_code, 200)
+        dev_otp = r_reg_otp.json()["dev_otp"]
+        self.assertEqual(len(dev_otp), 6)
+
+        r_verify = self.client.post(
+            "/api/auth/verify-otp",
+            json={
+                "phone": "9999988888",
+                "otp": dev_otp,
+                "mode": "register",
+                "name": "Sunita Joshi",
+                "role": "older_adult",
+                "age": 70,
+                "blood_group": "B+",
+            },
+        )
+        self.assertEqual(r_verify.status_code, 200)
+        session = r_verify.json()
+        self.assertTrue(session["is_new_user"])
+        self.assertEqual(session["user"]["name"], "Sunita Joshi")
+        token = session["token"]
+        new_user_id = session["user"]["id"]
+
+        # Verify session token and initialized medical history
+        r_me = self.client.get("/api/auth/me", headers={"Authorization": f"Bearer {token}"})
+        self.assertEqual(r_me.status_code, 200)
+        self.assertEqual(r_me.json()["id"], new_user_id)
+
+        r_med = self.client.get(f"/api/medical-history/{new_user_id}")
+        self.assertEqual(r_med.status_code, 200)
+        self.assertEqual(r_med.json()["blood_group"], "B+")
+
+        # Logout invalidates token
+        r_out = self.client.post("/api/auth/logout", headers={"Authorization": f"Bearer {token}"})
+        self.assertEqual(r_out.status_code, 200)
+        r_me_after = self.client.get("/api/auth/me", headers={"Authorization": f"Bearer {token}"})
+        self.assertEqual(r_me_after.status_code, 401)
+
+        # Login with seeded number (Asha Mehta)
+        r_login_otp = self.client.post(
+            "/api/auth/send-otp",
+            json={"phone": "9820111223", "mode": "login"},
+        )
+        self.assertEqual(r_login_otp.status_code, 200)
+        r_login_verify = self.client.post(
+            "/api/auth/verify-otp",
+            json={
+                "phone": "9820111223",
+                "otp": r_login_otp.json()["dev_otp"],
+                "mode": "login",
+            },
+        )
+        self.assertEqual(r_login_verify.status_code, 200)
+        self.assertEqual(r_login_verify.json()["user"]["name"], "Asha Mehta")
+
 
 if __name__ == "__main__":
     unittest.main()
