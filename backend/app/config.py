@@ -17,7 +17,7 @@ def _parse_origins(raw: str) -> list[str]:
 ALLOWED_ORIGINS: list[str] = _parse_origins(
     os.getenv(
         "ALLOWED_ORIGINS",
-        "http://localhost:5173,http://127.0.0.1:5173,http://localhost:3000,http://localhost,capacitor://localhost",
+        "http://localhost:5173,http://127.0.0.1:5173,http://localhost:3000,http://localhost,https://localhost,capacitor://localhost",
     )
 )
 
