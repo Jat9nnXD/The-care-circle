@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { fetchAssistantSpeechBlob } from "../api";
 import {
   IconAlert,
   IconCheck,
@@ -17,16 +18,68 @@ const QUICK_CHIPS = [
   { label: "मैंने बीपी की दवाई ले ली", lang: "hi-IN" },
 ];
 
-function speakText(text, lang) {
-  if (typeof window === "undefined" || !("speechSynthesis" in window) || !text) return;
+let activeAudio = null;
+let activeAudioUrl = null;
+
+function stopSpeechAudio() {
+  if (activeAudio) {
+    try {
+      activeAudio.pause();
+      activeAudio.currentTime = 0;
+    } catch {
+      // Ignore
+    }
+    activeAudio = null;
+  }
+  if (activeAudioUrl) {
+    try {
+      URL.revokeObjectURL(activeAudioUrl);
+    } catch {
+      // Ignore
+    }
+    activeAudioUrl = null;
+  }
+  if (typeof window !== "undefined" && "speechSynthesis" in window) {
+    try {
+      window.speechSynthesis.cancel();
+    } catch {
+      // Ignore
+    }
+  }
+}
+
+async function speakText(text, lang) {
+  if (!text) return;
+  stopSpeechAudio();
+  // 1. Primary: Real server-side MP3 voice (works reliably in Android APK WebViews!)
   try {
-    window.speechSynthesis.cancel();
-    const utter = new SpeechSynthesisUtterance(text);
-    utter.lang = lang || "en-IN";
-    utter.rate = 0.94;
-    window.speechSynthesis.speak(utter);
+    const blob = await fetchAssistantSpeechBlob(text, lang || "en-IN");
+    const url = URL.createObjectURL(blob);
+    const audio = new Audio(url);
+    activeAudio = audio;
+    activeAudioUrl = url;
+    audio.onended = () => {
+      if (activeAudioUrl === url) {
+        URL.revokeObjectURL(url);
+        activeAudioUrl = null;
+        activeAudio = null;
+      }
+    };
+    await audio.play();
+    return;
   } catch {
-    // Ignore restricted speech synthesis errors
+    // Fallback to browser SpeechSynthesis below
+  }
+  // 2. Fallback: Browser SpeechSynthesis
+  if (typeof window !== "undefined" && "speechSynthesis" in window) {
+    try {
+      const utter = new SpeechSynthesisUtterance(text);
+      utter.lang = lang || "en-IN";
+      utter.rate = 0.94;
+      window.speechSynthesis.speak(utter);
+    } catch {
+      // Ignore
+    }
   }
 }
 
@@ -315,9 +368,7 @@ export default function VoiceAssistantSheet({
   useEffect(() => {
     if (!open) {
       stopAllCapture();
-      if (typeof window !== "undefined" && "speechSynthesis" in window) {
-        window.speechSynthesis.cancel();
-      }
+      stopSpeechAudio();
       return undefined;
     }
 

@@ -10,11 +10,13 @@ Interactive API test page (Swagger UI):
 """
 
 from collections import defaultdict
+import io
+import re
 import time
 import httpx
 from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 
 from . import config, olostep_service
 from .ai_service import analyze_request, chat_with_assistant, transcribe_audio_with_gemini
@@ -29,6 +31,7 @@ from .models import (
     AssignCaregiverInput,
     AssistantChatInput,
     AssistantChatResult,
+    AssistantSpeakInput,
     AssistantVoiceInput,
     AuthorisedPerson,
     AuthorisedPersonCreate,
@@ -957,6 +960,33 @@ async def assistant_voice(
     )
     result.transcript = transcript
     return result
+
+
+@app.post("/api/assistant/speak", tags=["AI Assistant"])
+def assistant_speak(
+    payload: AssistantSpeakInput,
+    request: Request,
+    _current_user: Profile = Depends(require_auth),
+) -> Response:
+    """Generate natural Hindi/English MP3 voice audio (works reliably inside Android APK WebViews)."""
+    _check_rate_limit(request)
+    from gtts import gTTS
+
+    text = re.sub(r"[•*#_`]+", " ", payload.text).strip()
+    if not text:
+        raise HTTPException(status_code=400, detail="Text is required.")
+    is_hindi = payload.language == "hi-IN" or bool(re.search(r"[\u0900-\u097F]", text))
+    lang_code = "hi" if is_hindi else "en"
+    tld = "co.in"
+    try:
+        buf = io.BytesIO()
+        gTTS(text=text, lang=lang_code, tld=tld, slow=False).write_to_fp(buf)
+        return Response(content=buf.getvalue(), media_type="audio/mpeg")
+    except Exception as exc:
+        raise HTTPException(
+            status_code=502,
+            detail=f"Voice synthesis failed ({type(exc).__name__}).",
+        ) from exc
 
 
 # -------------------- Autonomous AI Coordination & SOS --------------------

@@ -319,6 +319,28 @@ export function sendAssistantVoice(payload) {
   });
 }
 
+export async function fetchAssistantSpeechBlob(text, language = "en-IN") {
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+  try {
+    const response = await fetch(`${API_BASE}/api/assistant/speak`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        ...(authToken ? { Authorization: `Bearer ${authToken}` } : {}),
+      },
+      body: JSON.stringify({ text, language }),
+      signal: controller.signal,
+    });
+    if (!response.ok) {
+      throw new Error(`TTS failed (${response.status})`);
+    }
+    return await response.blob();
+  } finally {
+    clearTimeout(timeoutId);
+  }
+}
+
 /* ---------- Autonomous AI Coordination & SOS ---------- */
 export function runAutomationChecks(patientId = "older_adult") {
   return requestJson(`/api/automation/run-checks?patient_id=${encodeURIComponent(patientId)}`, {

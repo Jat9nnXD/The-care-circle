@@ -451,6 +451,11 @@ class AssistantVoiceInput(BaseModel):
     language: Literal["auto", "hi-IN", "en-IN"] = "auto"
 
 
+class AssistantSpeakInput(BaseModel):
+    text: str = Field(min_length=1, max_length=800)
+    language: Literal["auto", "hi-IN", "en-IN"] = "en-IN"
+
+
 class AssistantChatResult(BaseModel):
     reply: str
     language_used: Literal["hi-IN", "en-IN"]
