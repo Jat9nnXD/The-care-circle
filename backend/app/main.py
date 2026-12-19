@@ -14,7 +14,7 @@ from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
-from . import config
+from . import config, olostep_service
 from .ai_service import analyze_request
 from .escalation import escalate_single_request, run_auto_escalation_check
 from .models import (
@@ -30,6 +30,8 @@ from .models import (
     EscalateInput,
     MedicalHistory,
     NotificationItem,
+    OlostepRetrieveFormat,
+    OlostepScrapeRequest,
     Pharmacy,
     PharmacyOrder,
     PharmacyOrderCreate,
@@ -103,6 +105,7 @@ def health_check() -> dict[str, object]:
         "ok": True,
         "storage_mode": store.storage_mode,
         "supabase_configured": config.SUPABASE_ENABLED,
+        "olostep_configured": config.OLOSTEP_ENABLED,
         "ai_mode": ai_mode,
         "escalation_timeout_minutes": config.ESCALATION_TIMEOUT_MINUTES,
         "request_count": len(store.list_requests()),
@@ -475,6 +478,73 @@ def update_pharmacy_order_status(
     if not updated:
         raise HTTPException(status_code=404, detail="Pharmacy order not found.")
     return updated
+
+
+# -------------------- Olostep Web Data API (Server-Side) --------------------
+@app.post("/api/olostep/scrapes", tags=["Olostep"])
+async def olostep_create_scrape(payload: OlostepScrapeRequest) -> dict[str, object]:
+    """Create a synchronous Olostep scrape using the server-side OLOSTEP_API_KEY."""
+    try:
+        return await olostep_service.create_scrape(
+            url_to_scrape=payload.url_to_scrape,
+            formats=payload.formats,
+        )
+    except olostep_service.OlostepNotConfiguredError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    except httpx.HTTPStatusError as exc:
+        raise HTTPException(
+            status_code=502,
+            detail=f"Olostep API returned HTTP {exc.response.status_code}.",
+        ) from exc
+    except httpx.RequestError as exc:
+        raise HTTPException(
+            status_code=503,
+            detail=f"Could not reach Olostep API: {type(exc).__name__}",
+        ) from exc
+
+
+@app.get("/api/olostep/scrapes/{scrape_id}", tags=["Olostep"])
+async def olostep_get_scrape(scrape_id: str) -> dict[str, object]:
+    """Get an existing Olostep scrape by scrape_id."""
+    try:
+        return await olostep_service.get_scrape(scrape_id)
+    except olostep_service.OlostepNotConfiguredError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    except httpx.HTTPStatusError as exc:
+        raise HTTPException(
+            status_code=502,
+            detail=f"Olostep API returned HTTP {exc.response.status_code}.",
+        ) from exc
+    except httpx.RequestError as exc:
+        raise HTTPException(
+            status_code=503,
+            detail=f"Could not reach Olostep API: {type(exc).__name__}",
+        ) from exc
+
+
+@app.get("/api/olostep/retrieve", tags=["Olostep"])
+async def olostep_retrieve(
+    retrieve_id: str = Query(..., min_length=1),
+    formats: list[OlostepRetrieveFormat] | None = Query(default=None),
+) -> dict[str, object]:
+    """Retrieve stored Olostep content by retrieve_id."""
+    try:
+        return await olostep_service.retrieve_content(
+            retrieve_id=retrieve_id,
+            formats=formats,
+        )
+    except olostep_service.OlostepNotConfiguredError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    except httpx.HTTPStatusError as exc:
+        raise HTTPException(
+            status_code=502,
+            detail=f"Olostep API returned HTTP {exc.response.status_code}.",
+        ) from exc
+    except httpx.RequestError as exc:
+        raise HTTPException(
+            status_code=503,
+            detail=f"Could not reach Olostep API: {type(exc).__name__}",
+        ) from exc
 
 
 # -------------------- Audit Helper --------------------

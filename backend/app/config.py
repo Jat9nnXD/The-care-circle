@@ -1,9 +1,11 @@
 """Centralized environment configuration loaded safely from .env."""
 
 import os
+from pathlib import Path
 from dotenv import load_dotenv
 
-# Load backend/.env if it exists (safe no-op if missing)
+# Load backend/.env reliably regardless of current working directory (safe no-op if missing)
+load_dotenv(Path(__file__).resolve().parent.parent / ".env")
 load_dotenv()
 
 
@@ -33,3 +35,7 @@ except ValueError:
 SUPABASE_URL: str = os.getenv("SUPABASE_URL", "").strip().rstrip("/")
 SUPABASE_SERVICE_ROLE_KEY: str = os.getenv("SUPABASE_SERVICE_ROLE_KEY", "").strip()
 SUPABASE_ENABLED: bool = bool(SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY)
+
+OLOSTEP_API_KEY: str = os.getenv("OLOSTEP_API_KEY", "").strip()
+OLOSTEP_BASE_URL: str = os.getenv("OLOSTEP_BASE_URL", "https://api.olostep.com/v1").strip().rstrip("/")
+OLOSTEP_ENABLED: bool = bool(OLOSTEP_API_KEY)

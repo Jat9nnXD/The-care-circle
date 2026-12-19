@@ -265,3 +265,25 @@ class PharmacyOrderCreate(BaseModel):
 class PharmacyOrderStatusUpdate(BaseModel):
     status: PharmacyOrderStatus
     note: Optional[str] = Field(default=None, max_length=240)
+
+
+OlostepScrapeFormat = Literal[
+    "html", "markdown", "json", "text", "raw_pdf", "screenshot"
+]
+OlostepRetrieveFormat = Literal["html", "markdown", "json"]
+
+
+class OlostepScrapeRequest(BaseModel):
+    url_to_scrape: str = Field(min_length=8, max_length=2048)
+    formats: Optional[list[OlostepScrapeFormat]] = Field(
+        default=None,
+        description="Requested output formats (e.g., ['markdown']).",
+    )
+
+    @field_validator("url_to_scrape")
+    @classmethod
+    def check_url_scheme(cls, value: str) -> str:
+        cleaned = _clean_text(value)
+        if not (cleaned.startswith("https://") or cleaned.startswith("http://")):
+            raise ValueError("url_to_scrape must start with http:// or https://.")
+        return cleaned

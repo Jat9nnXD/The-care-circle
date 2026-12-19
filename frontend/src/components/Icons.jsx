@@ -1,6 +1,6 @@
-/* Clean, uniform stroke SVG icons (no emojis, identical across web & Android) */
+/* Uniform stroke SVG icon set — zero emojis, crisp on web & Android */
 
-function IconBase({ children, size = 22, className = "" }) {
+function IconBase({ children, size = 20, className = "" }) {
   return (
     <svg
       width={size}
@@ -8,7 +8,7 @@ function IconBase({ children, size = 22, className = "" }) {
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
-      strokeWidth="2"
+      strokeWidth="1.9"
       strokeLinecap="round"
       strokeLinejoin="round"
       aria-hidden="true"
@@ -29,7 +29,7 @@ export function IconCareCross({ size = 22 }) {
   );
 }
 
-export function IconHome({ size = 22 }) {
+export function IconHome({ size = 20 }) {
   return (
     <IconBase size={size}>
       <path d="M3 10.5L12 3l9 7.5" />
@@ -39,7 +39,7 @@ export function IconHome({ size = 22 }) {
   );
 }
 
-export function IconHelp({ size = 22 }) {
+export function IconHelp({ size = 20 }) {
   return (
     <IconBase size={size}>
       <path d="M21 11.5a8.5 8.5 0 0 1-12.3 7.6L3 21l1.9-5.7A8.5 8.5 0 1 1 21 11.5z" />
@@ -49,7 +49,7 @@ export function IconHelp({ size = 22 }) {
   );
 }
 
-export function IconMedical({ size = 22 }) {
+export function IconMedical({ size = 20 }) {
   return (
     <IconBase size={size}>
       <rect x="4" y="4" width="16" height="17" rx="2" />
@@ -60,7 +60,7 @@ export function IconMedical({ size = 22 }) {
   );
 }
 
-export function IconPeople({ size = 22 }) {
+export function IconPeople({ size = 20 }) {
   return (
     <IconBase size={size}>
       <circle cx="9" cy="8" r="3.5" />
@@ -71,7 +71,7 @@ export function IconPeople({ size = 22 }) {
   );
 }
 
-export function IconChevronRight({ size = 20 }) {
+export function IconChevronRight({ size = 18 }) {
   return (
     <IconBase size={size}>
       <path d="M9 6l6 6-6 6" />
@@ -79,7 +79,7 @@ export function IconChevronRight({ size = 20 }) {
   );
 }
 
-export function IconPhone({ size = 18 }) {
+export function IconPhone({ size = 17 }) {
   return (
     <IconBase size={size}>
       <path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 2 .7 2.9a2 2 0 0 1-.5 2.1L8.1 9.9a16 16 0 0 0 6 6l1.2-1.2a2 2 0 0 1 2.1-.5c.9.3 1.9.6 2.9.7a2 2 0 0 1 1.7 2z" />
@@ -87,7 +87,7 @@ export function IconPhone({ size = 18 }) {
   );
 }
 
-export function IconMic({ size = 20 }) {
+export function IconMic({ size = 18 }) {
   return (
     <IconBase size={size}>
       <rect x="9" y="3" width="6" height="11" rx="3" />
@@ -98,7 +98,17 @@ export function IconMic({ size = 20 }) {
   );
 }
 
-export function IconCheck({ size = 18 }) {
+export function IconVolume({ size = 18 }) {
+  return (
+    <IconBase size={size}>
+      <path d="M11 5L6 9H3v6h3l5 4V5z" />
+      <path d="M15.5 8.5a5 5 0 0 1 0 7" />
+      <path d="M18.5 5.5a9 9 0 0 1 0 13" />
+    </IconBase>
+  );
+}
+
+export function IconCheck({ size = 17 }) {
   return (
     <IconBase size={size}>
       <path d="M20 6L9 17l-5-5" />
@@ -106,7 +116,7 @@ export function IconCheck({ size = 18 }) {
   );
 }
 
-export function IconAlert({ size = 20 }) {
+export function IconAlert({ size = 18 }) {
   return (
     <IconBase size={size}>
       <path d="M12 3L2.5 19.5h19L12 3z" />
@@ -116,7 +126,7 @@ export function IconAlert({ size = 20 }) {
   );
 }
 
-export function IconShield({ size = 18 }) {
+export function IconShield({ size = 17 }) {
   return (
     <IconBase size={size}>
       <path d="M12 3l7.5 3v6c0 4.6-3.2 8.2-7.5 9.5C7.7 20.2 4.5 16.6 4.5 12V6L12 3z" />
@@ -125,7 +135,7 @@ export function IconShield({ size = 18 }) {
   );
 }
 
-export function IconCar({ size = 20 }) {
+export function IconCar({ size = 18 }) {
   return (
     <IconBase size={size}>
       <path d="M5 16l1.5-6h11L19 16" />
@@ -136,7 +146,7 @@ export function IconCar({ size = 20 }) {
   );
 }
 
-export function IconPill({ size = 20 }) {
+export function IconPill({ size = 18 }) {
   return (
     <IconBase size={size}>
       <path d="M10.5 20.5L3.5 13.5a4.95 4.95 0 0 1 7-7l7 7a4.95 4.95 0 0 1-7 7z" />
@@ -145,7 +155,7 @@ export function IconPill({ size = 20 }) {
   );
 }
 
-export function IconBag({ size = 20 }) {
+export function IconBag({ size = 18 }) {
   return (
     <IconBase size={size}>
       <path d="M6 8h12l1 12H5L6 8z" />
@@ -154,7 +164,7 @@ export function IconBag({ size = 20 }) {
   );
 }
 
-export function IconClock({ size = 18 }) {
+export function IconClock({ size = 17 }) {
   return (
     <IconBase size={size}>
       <circle cx="12" cy="12" r="9" />
@@ -183,24 +193,24 @@ export function IconUserSwitch({ size = 16 }) {
   );
 }
 
-export function IconStore({ size = 20 }) {
+export function IconStore({ size = 19 }) {
   return (
     <IconBase size={size}>
-      <path d="M4 9.5L5.5 4h13L20 9.5" />
-      <path d="M4 9.5a2.5 2.5 0 0 0 5 0 2.5 2.5 0 0 0 5 0 2.5 2.5 0 0 0 5 0" />
-      <path d="M5.5 12v8h13v-8" />
-      <path d="M10 20v-4.5h4V20" />
+      <path d="M3 9l1.5-5h15L21 9" />
+      <path d="M3 9a3 3 0 0 0 6 0 3 3 0 0 0 6 0 3 3 0 0 0 6 0" />
+      <path d="M5 12v8a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-8" />
+      <path d="M10 21v-5h4v5" />
     </IconBase>
   );
 }
 
-export function IconTruck({ size = 20 }) {
+export function IconTruck({ size = 18 }) {
   return (
     <IconBase size={size}>
-      <path d="M2.5 6.5h11v9.5h-11z" />
-      <path d="M13.5 9.5h4l3 3.2V16h-7V9.5z" />
-      <circle cx="7" cy="17.5" r="2" />
-      <circle cx="17.5" cy="17.5" r="2" />
+      <rect x="2" y="6" width="13" height="10" rx="1" />
+      <path d="M15 9h4l3 3.5V16h-7V9z" />
+      <circle cx="6.5" cy="17.5" r="1.8" />
+      <circle cx="18" cy="17.5" r="1.8" />
     </IconBase>
   );
 }
@@ -214,3 +224,60 @@ export function IconArrowLeft({ size = 18 }) {
   );
 }
 
+export function IconBell({ size = 19 }) {
+  return (
+    <IconBase size={size}>
+      <path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9" />
+      <path d="M13.7 21a2 2 0 0 1-3.4 0" />
+    </IconBase>
+  );
+}
+
+export function IconRefresh({ size = 16 }) {
+  return (
+    <IconBase size={size}>
+      <path d="M21 12a9 9 0 1 1-2.6-6.3L21 8" />
+      <path d="M21 3v5h-5" />
+    </IconBase>
+  );
+}
+
+export function IconTrash({ size = 16 }) {
+  return (
+    <IconBase size={size}>
+      <path d="M3 6h18" />
+      <path d="M8 6V4h8v2" />
+      <path d="M6 6l1 14h10l1-14" />
+    </IconBase>
+  );
+}
+
+export function IconSend({ size = 17 }) {
+  return (
+    <IconBase size={size}>
+      <path d="M22 2L11 13" />
+      <path d="M22 2l-7 20-4-9-9-4 20-7z" />
+    </IconBase>
+  );
+}
+
+export function IconClipboard({ size = 20 }) {
+  return (
+    <IconBase size={size}>
+      <rect x="5" y="4" width="14" height="17" rx="2" />
+      <path d="M9 4V2.5h6V4" />
+      <path d="M9 10h6" />
+      <path d="M9 14h6" />
+      <path d="M9 18h4" />
+    </IconBase>
+  );
+}
+
+export function IconX({ size = 16 }) {
+  return (
+    <IconBase size={size}>
+      <path d="M18 6L6 18" />
+      <path d="M6 6l12 12" />
+    </IconBase>
+  );
+}
