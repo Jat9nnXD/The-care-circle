@@ -8,6 +8,10 @@ UserRole = Literal["older_adult", "family", "caregiver"]
 TaskStatus = Literal["pending", "assigned", "accepted", "completed", "escalated"]
 UrgencyLevel = Literal["Normal", "Important", "Urgent"]
 CheckInState = Literal["fine", "need_check"]
+PharmacyFulfillment = Literal["delivery", "pickup"]
+PharmacyOrderStatus = Literal[
+    "sent", "confirmed", "preparing", "ready", "delivered", "cancelled"
+]
 
 
 def _clean_text(value: str) -> str:
@@ -197,3 +201,58 @@ class NotificationItem(BaseModel):
     message: str
     read: bool = False
     created_at: str
+
+
+class Pharmacy(BaseModel):
+    id: str
+    name: str
+    area: str
+    phone: str
+    distance_label: str
+    hours_label: str
+    supports_delivery: bool = True
+    is_test_partner: bool = True
+    available_medicines: list[str] = Field(default_factory=list)
+    created_at: Optional[str] = None
+
+
+class PharmacyOrder(BaseModel):
+    id: str
+    patient_id: str
+    pharmacy_id: str
+    pharmacy_name: str
+    medicines: list[str]
+    fulfillment: PharmacyFulfillment
+    status: PharmacyOrderStatus
+    notes: str = ""
+    is_test_order: bool = True
+    status_note: str = ""
+    created_at: str
+    updated_at: str
+
+
+class PharmacyOrderCreate(BaseModel):
+    patient_id: str = Field(default="older_adult", max_length=40)
+    pharmacy_id: str = Field(min_length=1, max_length=80)
+    medicines: list[str] = Field(min_length=1)
+    fulfillment: PharmacyFulfillment = "delivery"
+    notes: str = Field(default="", max_length=400)
+    confirmed_by_user: bool = Field(
+        default=False,
+        description="Must be true before creating a test pharmacy order.",
+    )
+
+    _strip_pharmacy_id = field_validator("pharmacy_id")(_clean_text)
+
+    @field_validator("medicines")
+    @classmethod
+    def check_medicines(cls, value: list[str]) -> list[str]:
+        cleaned = [item.strip() for item in value if isinstance(item, str) and item.strip()]
+        if not cleaned:
+            raise ValueError("Please include at least one medicine.")
+        return cleaned
+
+
+class PharmacyOrderStatusUpdate(BaseModel):
+    status: PharmacyOrderStatus
+    note: Optional[str] = Field(default=None, max_length=240)

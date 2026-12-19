@@ -102,3 +102,42 @@ revoke all on public.authorised_people from anon, authenticated;
 revoke all on public.care_requests from anon, authenticated;
 revoke all on public.check_ins from anon, authenticated;
 revoke all on public.notifications from anon, authenticated;
+
+create table if not exists public.pharmacies (
+  id text primary key,
+  name text not null,
+  area text not null,
+  phone text not null,
+  distance_label text not null,
+  hours_label text not null,
+  supports_delivery boolean not null default true,
+  is_test_partner boolean not null default true,
+  available_medicines jsonb not null default '[]'::jsonb,
+  created_at timestamptz not null default now()
+);
+
+create table if not exists public.pharmacy_orders (
+  id text primary key,
+  patient_id text not null references public.profiles(id) on delete cascade,
+  pharmacy_id text not null references public.pharmacies(id) on delete restrict,
+  pharmacy_name text not null,
+  medicines jsonb not null default '[]'::jsonb,
+  fulfillment text not null check (fulfillment in ('delivery', 'pickup')),
+  status text not null default 'sent' check (status in ('sent', 'confirmed', 'preparing', 'ready', 'delivered', 'cancelled')),
+  notes text not null default '',
+  is_test_order boolean not null default true,
+  status_note text not null default '',
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+create index if not exists idx_pharmacy_orders_pharmacy_id on public.pharmacy_orders(pharmacy_id);
+create index if not exists idx_pharmacy_orders_patient_id on public.pharmacy_orders(patient_id);
+create index if not exists idx_pharmacy_orders_status on public.pharmacy_orders(status);
+create index if not exists idx_pharmacy_orders_created_at on public.pharmacy_orders(created_at desc);
+
+alter table public.pharmacies enable row level security;
+alter table public.pharmacy_orders enable row level security;
+
+revoke all on public.pharmacies from anon, authenticated;
+revoke all on public.pharmacy_orders from anon, authenticated;

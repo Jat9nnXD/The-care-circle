@@ -1,0 +1,71 @@
+{
+  "project": "The Care Circle",
+  "branchName": "ralph/pharmacy-test-integration",
+  "description": "Connect The Care Circle to clearly labeled Test Pharmacy Partners (Supabase + FastAPI + calm senior-friendly UI) so older adults can request daily medicines, pick a test pharmacy, choose delivery or caregiver pickup, and simulate order status updates for hackathon testing.",
+  "userStories": [
+    {
+      "id": "US-001",
+      "title": "Add pharmacy tables, Supabase seed data, and Pydantic models",
+      "description": "As a developer, I want Supabase tables for test pharmacies and pharmacy orders plus matching Pydantic models so that medicine orders can be persisted safely.",
+      "acceptanceCriteria": [
+        "Supabase tables `public.pharmacies` and `public.pharmacy_orders` exist in project `zjnxmvnrdyyjooonfdqv` with RLS enabled and `anon`/`authenticated` revoked",
+        "3 clearly labeled Test Partner pharmacies are seeded in `public.pharmacies` (`pharm-apollo`, `pharm-medplus`, `pharm-carefirst`)",
+        "Indexes added for `pharmacy_orders(pharmacy_id)`, `pharmacy_orders(patient_id)`, and `pharmacy_orders(status)`",
+        "SQL appended cleanly to `backend/supabase_schema.sql`",
+        "Pydantic models `Pharmacy`, `PharmacyOrder`, `PharmacyOrderCreate`, and `PharmacyOrderStatusUpdate` added to `backend/app/models.py`",
+        "Typecheck passes (python -W error -m compileall -q app)"
+      ],
+      "priority": 1,
+      "passes": true,
+      "notes": "Tables, indexes, RLS, revokes, and 3 test partner seeds applied to Supabase project zjnxmvnrdyyjooonfdqv; schema and Pydantic models added."
+    },
+    {
+      "id": "US-002",
+      "title": "Add pharmacy repository methods and FastAPI endpoints",
+      "description": "As a caregiver or older adult app client, I want REST API endpoints to list test pharmacies, create confirmed test medicine orders, and advance order status with notifications.",
+      "acceptanceCriteria": [
+        "Both `CareCircleStore` (`backend/app/store.py`) and `SupabaseStore` (`backend/app/supabase_store.py`) implement `list_pharmacies`, `get_pharmacy`, `list_pharmacy_orders`, `get_pharmacy_order`, `create_pharmacy_order`, and `update_pharmacy_order_status`",
+        "FastAPI exposes `GET /api/pharmacies`, `GET /api/pharmacy-orders`, `POST /api/pharmacy-orders`, and `PATCH /api/pharmacy-orders/{order_id}/status`",
+        "Creating an order requires valid `pharmacy_id`, non-empty `medicines` list, and `confirmed_by_user: true` (else 400/404), and creates notifications for `older_adult` and `family`",
+        "Status updates enforce valid transitions (`sent` -> `confirmed` -> `preparing` -> `ready` -> `delivered`, or `cancelled`) and return 400 on invalid transitions",
+        "Typecheck passes (python -W error -m compileall -q app)",
+        "Tests pass (TestClient checks covering happy path + 400/404 guards)"
+      ],
+      "priority": 2,
+      "passes": false,
+      "notes": ""
+    },
+    {
+      "id": "US-003",
+      "title": "Add calm minimalist Test Pharmacy picker and order UI",
+      "description": "As an older adult, I want to pick a trusted test pharmacy from my Medical or Get Help screens, choose Delivery or Caregiver Pickup, and send a confirmed medicine order.",
+      "acceptanceCriteria": [
+        "`frontend/src/api.js` connects to `VITE_API_URL` (default `http://localhost:8000`) with graceful offline fallback to local demo pharmacy state if backend is unreachable",
+        "Medical tab Daily Medicines section has a clear `Order from Test Pharmacy` action opening a calm minimalist pharmacy picker and confirmation form (no emojis, muted palette)",
+        "Get Help tab Medicines quick action shows a gentle shortcut to open the Test Pharmacy order flow",
+        "Every screen clearly labels partner integration as `Test Pharmacy (Demo — no real medicines ordered)`",
+        "Typecheck passes (npm run lint and npm run build)",
+        "Verify in browser"
+      ],
+      "priority": 3,
+      "passes": false,
+      "notes": ""
+    },
+    {
+      "id": "US-004",
+      "title": "Add Test Pharmacy order tracking and status simulation",
+      "description": "As a tester or hackathon judge, I want to view active test pharmacy orders and click a clearly labeled Simulate Next Step button so I can verify the full order lifecycle end-to-end.",
+      "acceptanceCriteria": [
+        "Older Adult sees recent test pharmacy orders with muted status pills (`Sent`, `Confirmed`, `Preparing`, `Ready`, `Delivered`, `Cancelled`) and pharmacy phone Call link",
+        "Active orders include a clearly labeled `Simulate Partner Update` button that advances status (`sent` -> `confirmed` -> `preparing` -> `ready` -> `delivered`) via API or offline fallback",
+        "Completed orders no longer show the simulate button",
+        "Typecheck passes (npm run lint, npm run build, and backend compileall)",
+        "Tests pass",
+        "Verify in browser"
+      ],
+      "priority": 4,
+      "passes": false,
+      "notes": ""
+    }
+  ]
+}
