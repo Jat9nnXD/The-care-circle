@@ -1,0 +1,27 @@
+# Python / Backend
+venv/
+__pycache__/
+*.pyc
+*.pyo
+backend/.env
+backend/*.db
+
+# Node / Frontend
+frontend/node_modules/
+frontend/dist/
+frontend/.env
+frontend/.env.local
+
+# Android / Capacitor build outputs
+frontend/android/app/build/
+frontend/android/.gradle/
+frontend/android/local.properties
+*.apk
+*.aab
+*.keystore
+*.jks
+
+# OS / Editor
+.DS_Store
+Thumbs.db
+.vscode/
