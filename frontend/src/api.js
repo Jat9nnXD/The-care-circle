@@ -4,9 +4,14 @@ const DEFAULT_API_BASE = import.meta.env.DEV ? "http://localhost:8000" : "";
 const API_BASE = (import.meta.env.VITE_API_URL ?? DEFAULT_API_BASE).replace(/\/+$/, "");
 const REQUEST_TIMEOUT_MS = 12000;
 let authToken = null;
+let onUnauthorizedHandler = null;
 
 export function setAuthToken(token) {
   authToken = token || null;
+}
+
+export function setOnUnauthorized(handler) {
+  onUnauthorizedHandler = typeof handler === "function" ? handler : null;
 }
 
 async function requestJson(path, options = {}) {
@@ -33,6 +38,9 @@ async function requestJson(path, options = {}) {
         }
       } catch {
         // Leave fallback message when body is not JSON.
+      }
+      if (response.status === 401 && authToken && !path.startsWith("/api/auth/send-otp") && !path.startsWith("/api/auth/verify-otp")) {
+        onUnauthorizedHandler?.(detail);
       }
       const err = new Error(detail);
       err.status = response.status;

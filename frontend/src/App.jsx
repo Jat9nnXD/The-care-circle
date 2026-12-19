@@ -53,6 +53,7 @@ import {
   sendAssistantChat,
   sendAssistantVoice,
   setAuthToken,
+  setOnUnauthorized,
   triggerEmergencySos,
   updateAppointment,
   updateCareRequestStatus,
@@ -186,6 +187,21 @@ export default function App() {
   useEffect(() => {
     userRef.current = user;
   }, [user]);
+
+  useEffect(() => {
+    setOnUnauthorized(() => {
+      setAuthToken(null);
+      setUser(null);
+      setVoiceSheetOpen(false);
+      setSubView(null);
+      try {
+        sessionStorage.removeItem(SESSION_AUTH_KEY);
+      } catch {
+        // Ignore storage errors
+      }
+    });
+    return () => setOnUnauthorized(null);
+  }, []);
 
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: "instant" });
