@@ -26,7 +26,8 @@ Get the latest auto-built Android APK directly from GitHub Releases:
 - **Senior ↔ Family/Caregiver Connect Codes**: Every senior citizen has a unique 6-character pairing code (`Copy`, `Share`, `New Code`) so sons, daughters, and caregivers can link directly to their parent's account.
 - **Medications, Appointments & Pharmacy**: Daily schedule tracking (`Taken` / `Pending` / `Missed`), missed-dose checks, booking & rescheduling, and Test Pharmacy ordering.
 - **Emergency Assistance (SOS)**: Dedicated SOS screen with real backend escalation, 1-tap `112` / `108` calling, primary family/doctor contacts, and clear emergency instructions.
-- **Role-Based Auth & Persistence**: Phone + OTP sign-in/registration (`Senior Citizen`, `Family Member`, `Caregiver`) backed by Supabase Postgres with row-level security locked to `service_role`.
+- **Role-Based Auth & Persistence**: User ID + Password sign-in/registration (`Senior Citizen`, `Family Member`, `Caregiver`) backed by Supabase Postgres with row-level security locked to `service_role`.
+- **Real-Time Synchronization**: Server-Sent Events (`/api/events/stream`) sync medicines, check-ins, appointments, and emergency alerts instantaneously across all connected devices with live toast banners.
 
 ## Project Structure
 
