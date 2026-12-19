@@ -46,6 +46,7 @@ import {
   fetchPharmacyOrders,
   fetchProfiles,
   fetchRequests,
+  getEventsStreamUrl,
   logMedication,
   logoutUser,
   markAllNotificationsRead,
@@ -155,6 +156,8 @@ export default function App() {
   const [selectedPatientId, setSelectedPatientId] = useState("older_adult");
   const activePatientId = user?.role === "older_adult" ? user.id : selectedPatientId;
   const [familyLinks, setFamilyLinks] = useState(null);
+  const [liveToast, setLiveToast] = useState(null);
+  const liveToastTimerRef = useRef(null);
 
   const [apiOnline, setApiOnline] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -339,6 +342,40 @@ export default function App() {
       document.removeEventListener("visibilitychange", handleVisibilityChange);
     };
   }, [syncAll, user, activePatientId]);
+
+  // Real-time Server-Sent Events (SSE) synchronization across Senior, Family & Caregiver phones
+  useEffect(() => {
+    if (!user || typeof EventSource === "undefined") return undefined;
+    const streamUrl = getEventsStreamUrl();
+    if (!streamUrl) return undefined;
+
+    const es = new EventSource(streamUrl);
+    es.addEventListener("care_sync", (ev) => {
+      try {
+        const data = JSON.parse(ev.data || "{}");
+        if (data?.title || data?.message) {
+          if (liveToastTimerRef.current) clearTimeout(liveToastTimerRef.current);
+          setLiveToast(data);
+          liveToastTimerRef.current = setTimeout(() => setLiveToast(null), 6500);
+        }
+      } catch {
+        // Ignore malformed event payload
+      }
+      syncAll({ quiet: true });
+    });
+
+    es.onerror = () => {
+      // Browser EventSource automatically reconnects; polling acts as backup
+    };
+
+    return () => {
+      es.close();
+      if (liveToastTimerRef.current) {
+        clearTimeout(liveToastTimerRef.current);
+        liveToastTimerRef.current = null;
+      }
+    };
+  }, [user, syncAll]);
 
   function handleLogin(sessionOrProfile) {
     const loggedInUser = sessionOrProfile?.user || sessionOrProfile;
@@ -903,6 +940,43 @@ export default function App() {
         onNavigate={handleNavigateView}
         onOpenEmergency={() => setSubView("emergency")}
       />
+
+      {/* Real-Time Cross-Device Sync Toast */}
+      {liveToast && (
+        <div
+          className={`cc-sync-toast ${liveToast.severity === "urgent" ? "urgent" : liveToast.severity === "warning" ? "warning" : ""}`}
+          role="status"
+          aria-live="polite"
+        >
+          <div style={{ minWidth: 0, flex: 1 }}>
+            <p style={{ margin: 0, fontSize: "0.72rem", fontWeight: 700, opacity: 0.85, textTransform: "uppercase", letterSpacing: "0.06em" }}>
+              Live Sync · {liveToast.title || "Update"}
+            </p>
+            {liveToast.message && (
+              <p style={{ margin: "3px 0 0", fontSize: "0.9rem", lineHeight: 1.35 }}>
+                {liveToast.message}
+              </p>
+            )}
+          </div>
+          <button
+            type="button"
+            onClick={() => setLiveToast(null)}
+            aria-label="Dismiss notification"
+            style={{
+              border: "none",
+              background: "rgba(255,255,255,0.16)",
+              color: "#ffffff",
+              borderRadius: "50%",
+              width: 28,
+              height: 28,
+              fontWeight: 700,
+              flexShrink: 0,
+            }}
+          >
+            ×
+          </button>
+        </div>
+      )}
     </AppShell>
   );
 }

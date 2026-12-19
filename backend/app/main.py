@@ -10,15 +10,17 @@ Interactive API test page (Swagger UI):
 """
 
 from collections import defaultdict
+import asyncio
 import io
 import re
 import time
 import httpx
 from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse, Response
+from fastapi.responses import JSONResponse, Response, StreamingResponse
 
 from . import config, olostep_service
+from .events import broadcaster
 from .ai_service import analyze_request, chat_with_assistant, transcribe_audio_with_gemini
 from .automation import create_and_assign_care_task, run_autonomous_coordination
 from .escalation import escalate_single_request, run_auto_escalation_check
@@ -274,6 +276,47 @@ def logout_user(authorization: str | None = Header(default=None)) -> dict[str, b
     return {"ok": True}
 
 
+# -------------------- Real-Time Synchronization Stream (SSE) --------------------
+@app.get("/api/events/stream", tags=["Real-Time Sync"])
+async def stream_care_events(
+    request: Request,
+    token: str = Query(..., min_length=8),
+) -> StreamingResponse:
+    """
+    Server-Sent Events stream keeping senior, family, and caregiver phones synced
+    in real time whenever medicines, check-ins, appointments, requests, or SOS change.
+    """
+    user = store.get_session_user(token.strip())
+    if not user:
+        raise HTTPException(status_code=401, detail="Invalid or expired session token.")
+
+    async def event_generator():
+        entry = broadcaster.subscribe()
+        _loop, queue = entry
+        yield f"event: connected\ndata: {{\"user_id\":\"{user.id}\",\"role\":\"{user.role}\"}}\n\n"
+        try:
+            while True:
+                if await request.is_disconnected():
+                    break
+                try:
+                    msg = await asyncio.wait_for(queue.get(), timeout=20.0)
+                    yield msg
+                except asyncio.TimeoutError:
+                    yield ": keepalive\n\n"
+        finally:
+            broadcaster.unsubscribe(entry)
+
+    return StreamingResponse(
+        event_generator(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "Connection": "keep-alive",
+            "X-Accel-Buffering": "no",
+        },
+    )
+
+
 # -------------------- Profiles --------------------
 @app.get("/api/profiles", response_model=list[Profile], tags=["Profiles"])
 def list_profiles() -> list[Profile]:
@@ -326,6 +369,14 @@ def connect_family_member(
         severity="success",
         title="Family member connected",
         message=f"{current_user.name} ({current_user.role_label}) connected to your Care Circle using your family code.",
+    )
+    broadcaster.publish(
+        "family_connected",
+        patient_id=link.patient_id,
+        title="Family member connected",
+        message=f"{current_user.name} connected via your family code.",
+        actor=current_user.name,
+        severity="success",
     )
     return link
 
@@ -673,7 +724,16 @@ def create_check_in(
     _ensure_patient_access(current_user, payload.patient_id)
     if not store.has_profile(payload.patient_id):
         raise HTTPException(status_code=404, detail="Patient profile not found.")
-    return store.create_check_in(payload)
+    created = store.create_check_in(payload)
+    broadcaster.publish(
+        "check_in_created",
+        patient_id=created.patient_id,
+        title="Daily check-in updated",
+        message=f"{current_user.name} checked in as {'feeling fine' if created.state == 'fine' else 'requesting a check-in'}.",
+        actor=current_user.name,
+        severity="success" if created.state == "fine" else "warning",
+    )
+    return created
 
 
 # -------------------- Notifications --------------------
@@ -927,7 +987,16 @@ def create_appointment(
     _ensure_patient_access(current_user, payload.patient_id)
     if not store.has_profile(payload.patient_id):
         raise HTTPException(status_code=404, detail="Patient profile not found.")
-    return store.create_appointment(payload)
+    appt = store.create_appointment(payload)
+    broadcaster.publish(
+        "appointment_created",
+        patient_id=appt.patient_id,
+        title="Appointment scheduled",
+        message=f"{appt.doctor_name} on {appt.appointment_date} at {appt.appointment_time}.",
+        actor=current_user.name,
+        severity="info",
+    )
+    return appt
 
 
 @app.patch(
@@ -1086,7 +1155,7 @@ def trigger_emergency_sos(
     _ensure_patient_access(current_user, patient_id)
     if not store.has_profile(patient_id):
         raise HTTPException(status_code=404, detail="Patient profile not found.")
-    return create_and_assign_care_task(
+    req = create_and_assign_care_task(
         data_store=store,
         patient_id=patient_id,
         category="Emergency",
@@ -1096,6 +1165,15 @@ def trigger_emergency_sos(
         preferred_time="Immediately",
         urgency="Urgent",
     )
+    broadcaster.publish(
+        "emergency_sos",
+        patient_id=patient_id,
+        title="EMERGENCY SOS ALERT",
+        message=f"{current_user.name}: {reason}",
+        actor=current_user.name,
+        severity="urgent",
+    )
+    return req
 
 
 # -------------------- Olostep Web Data API (Server-Side, Auth Required) --------------------

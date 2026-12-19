@@ -897,6 +897,34 @@ class SupabaseStore:
             }
             rows = self._request("POST", "medication_logs", json_body=body)
             r = rows[0]
+
+        if payload.status in ("taken", "skipped"):
+            from .events import broadcaster
+
+            verb = "took" if payload.status == "taken" else "skipped"
+            title = f"Medicine {payload.status}: {med.name}"
+            msg = f"{payload.confirmed_by} {verb} {med.name} ({med.dosage})."
+            sev = "success" if payload.status == "taken" else "warning"
+            for role in ("family", "caregiver"):
+                try:
+                    self.add_notification(
+                        target_role=role,  # type: ignore[arg-type]
+                        request_id=None,
+                        severity=sev,
+                        title=title,
+                        message=msg,
+                    )
+                except Exception:
+                    pass
+            broadcaster.publish(
+                "medication_logged",
+                patient_id=med.patient_id,
+                title=title,
+                message=msg,
+                actor=payload.confirmed_by,
+                severity=sev,
+            )
+
         return MedicationLog(
             id=r["id"],
             medication_id=r["medication_id"],

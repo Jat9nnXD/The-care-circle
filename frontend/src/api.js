@@ -73,6 +73,15 @@ async function requestJson(path, options = {}) {
   }
 }
 
+export function getAuthToken() {
+  return authToken;
+}
+
+export function getEventsStreamUrl() {
+  if (!authToken) return null;
+  return `${API_BASE}/api/events/stream?token=${encodeURIComponent(authToken)}`;
+}
+
 export function getApiBaseUrl() {
   return API_BASE;
 }

@@ -1516,6 +1516,36 @@ input[type="search"]::-webkit-search-results-decoration {
   transform: scale(1.06);
 }
 
+/* Real-Time Live Sync Toast Banner */
+.cc-sync-toast {
+  position: fixed;
+  top: calc(14px + env(safe-area-inset-top, 0px));
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 90;
+  width: min(440px, calc(100vw - 24px));
+  background: var(--green-dark);
+  color: #ffffff;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: var(--radius-lg);
+  padding: 13px 16px;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  box-shadow: 0 14px 34px rgba(0, 40, 30, 0.34);
+  animation: fadeSlideUp 180ms ease-out both;
+}
+
+.cc-sync-toast.urgent {
+  background: var(--emergency-dark);
+  border-color: rgba(255, 255, 255, 0.25);
+}
+
+.cc-sync-toast.warning {
+  background: #8a4f06;
+}
+
 /* Legacy / Pharmacy / Voice Utility Compatibility */
 .voice-listening-dot {
   width: 10px;
