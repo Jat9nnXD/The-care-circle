@@ -305,12 +305,23 @@ URGENT_SYMPTOM_KEYWORDS = (
 )
 
 
+HINGLISH_MARKERS = (
+    "dawai", "dawaai", "dawa", "goli", "le li", "leli", "kha li", "khali",
+    "theek", "thik", "accha", "acchi", "aaram", "mujhe", "meri", "mera",
+    "aaj", "kal", "kab", "baje", "hoon", "hu ", "nahi", "kya", "chakkar",
+    "dard", "madad", "bulao", "bhai", "beta", "ji",
+)
+
+
 def _detect_language(message: str, requested: str) -> str:
-    if requested in ("hi-IN", "en-IN"):
-        return requested
-    # Detect Devanagari script (U+0900–U+097F)
+    # Detect Devanagari script (U+0900–U+097F) or common Hinglish phrases even if UI toggle is EN
     if re.search(r"[\u0900-\u097F]", message):
         return "hi-IN"
+    lower = f" {message.lower()} "
+    if any(m in lower for m in HINGLISH_MARKERS):
+        return "hi-IN"
+    if requested in ("hi-IN", "en-IN"):
+        return requested
     return "en-IN"
 
 
@@ -709,6 +720,11 @@ def _execute_voice_tool(
         med_query = str(args.get("medication_name") or "")
         status = "skipped" if args.get("status") == "skipped" else "taken"
         med = _match_medication(med_query, medications)
+        # If the senior just says "Maine dawai le li" without naming which tablet, match the next pending dose!
+        if not med and medications:
+            pending_meds = [m for m in medications if m.today_status != "taken"]
+            if pending_meds:
+                med = pending_meds[0]
         if not med:
             return (
                 {"ok": False, "error": f"No prescribed medication matched '{med_query}'."},
@@ -888,12 +904,16 @@ async def chat_with_assistant(
     tomorrow_iso = (date.today() + timedelta(days=1)).isoformat()
 
     chat_system = (
-        "You are Care Circle, a warm, caring voice-first assistant for a senior citizen.\n"
+        "You are Care Circle, a loving, warm, respectful family-like voice companion for an older adult.\n"
         f"Today's date is {today_iso}. Tomorrow is {tomorrow_iso}.\n"
-        f"Always reply in {target_lang_label}, concisely (1–3 short warm sentences ideal for reading aloud).\n"
+        f"Always reply in {target_lang_label}, concisely (1–2 short, gentle sentences made to be spoken aloud).\n"
+        "TONE RULES:\n"
+        f"- Always address the senior warmly by first name with respect (e.g. '{patient_name.split()[0]} ji' / '{patient_name.split()[0]} जी').\n"
+        "- If they say they took their medicine (even generally like 'Maine dawai le li'), call `log_medication_taken` and reply warmly like: 'Acchi baat hai [Name] ji, maine aapki [medicine] mark kar di hai. Ab aap aaram kijiye.'\n"
+        "- If they say they are feeling fine, call `record_daily_checkin` and respond warmly with comfort.\n"
         "AUTOMATION RULES:\n"
-        "1. When the user says they took/had/finished a medicine, call `log_medication_taken`.\n"
-        "2. When the user says how they are feeling today ('I am fine', 'check on me'), call `record_daily_checkin`.\n"
+        "1. When the user says they took/had/finished a medicine (even without naming it), call `log_medication_taken`.\n"
+        "2. When the user says how they are feeling today ('I am fine', 'main theek hoon', 'check on me'), call `record_daily_checkin`.\n"
         "3. When the user asks to book/schedule an appointment, call `book_appointment`.\n"
         "4. When the user asks for help (ride/auto, groceries, medicine pickup, errands), call `create_care_request`.\n"
         "5. If the user asks for emergency help/SOS or reports severe symptoms, call `trigger_emergency_sos` (unless escalation was already triggered below).\n"
