@@ -431,6 +431,19 @@ class AssistantChatInput(BaseModel):
         return _clean_text(value)
 
 
+class VoiceActionResult(BaseModel):
+    action_type: Literal[
+        "log_medication",
+        "check_in",
+        "book_appointment",
+        "create_request",
+        "emergency_sos",
+    ]
+    label: str
+    summary: str
+    success: bool = True
+
+
 class AssistantChatResult(BaseModel):
     reply: str
     language_used: Literal["hi-IN", "en-IN"]
@@ -439,6 +452,7 @@ class AssistantChatResult(BaseModel):
     escalation_message: Optional[str] = None
     suggested_tab: Optional[Literal["home", "medications", "search", "appointments", "assistant"]] = None
     safety_note: str
+    actions_taken: list[VoiceActionResult] = Field(default_factory=list)
 
 
 # -------------------- Phone + OTP Authentication & Registration --------------------

@@ -418,3 +418,53 @@ export function IconEdit({ size = 16 }) {
     </IconBase>
   );
 }
+
+export function IconMenu({ size = 22 }) {
+  return (
+    <IconBase size={size}>
+      <path d="M4 7h16" />
+      <path d="M4 12h16" />
+      <path d="M4 17h12" />
+    </IconBase>
+  );
+}
+
+export function IconSmile({ size = 28 }) {
+  return (
+    <IconBase size={size}>
+      <circle cx="12" cy="12" r="9.5" />
+      <path d="M8.5 14.5c1 1.6 2.3 2.4 3.5 2.4s2.5-.8 3.5-2.4" />
+      <circle cx="9" cy="10" r="0.8" fill="currentColor" stroke="none" />
+      <circle cx="15" cy="10" r="0.8" fill="currentColor" stroke="none" />
+    </IconBase>
+  );
+}
+
+export function IconBook({ size = 22 }) {
+  return (
+    <IconBase size={size}>
+      <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20" />
+      <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z" />
+    </IconBase>
+  );
+}
+
+export function IconHandHeart({ size = 22 }) {
+  return (
+    <IconBase size={size}>
+      <path d="M12 12.5s-3.5-2.2-3.5-4.5a2.1 2.1 0 0 1 3.5-1.5 2.1 2.1 0 0 1 3.5 1.5c0 2.3-3.5 4.5-3.5 4.5z" />
+      <path d="M3 16l3.5-1h5c1.5 0 2.5.8 3.2 1.8l1-.3c1.3-.4 2.5.2 2.8 1.2l-6.8 2.6a4 4 0 0 1-2.8 0L3 18.5" />
+    </IconBase>
+  );
+}
+
+export function IconFileText({ size = 22 }) {
+  return (
+    <IconBase size={size}>
+      <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+      <path d="M14 2v6h6" />
+      <path d="M8 13h8" />
+      <path d="M8 17h5" />
+    </IconBase>
+  );
+}

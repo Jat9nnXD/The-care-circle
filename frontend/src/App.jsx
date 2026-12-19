@@ -6,15 +6,14 @@ import CaregiverDashboardView from "./components/CaregiverDashboardView";
 import CareMedicationView from "./components/CareMedicationView";
 import AppointmentsView from "./components/AppointmentsView";
 import TalkToCareCircleView from "./components/TalkToCareCircleView";
+import SearchView from "./components/SearchView";
 import ProfileView from "./components/ProfileView";
 import EmergencyView from "./components/EmergencyView";
 import {
-  IconBell,
-  IconClipboard,
+  IconHeart,
   IconHome,
   IconMic,
-  IconPeople,
-  IconPill,
+  IconSearch,
   IconUser,
 } from "./components/Icons";
 import {
@@ -143,10 +142,10 @@ function readStoredSession() {
 export default function App() {
   const initialSession = readStoredSession();
   const [user, setUser] = useState(() => initialSession?.user || null);
-  const [activeTab, setActiveTab] = useState(() =>
-    initialSession?.user?.role === "older_adult" ? "home" : "dashboard"
-  );
-  const [subView, setSubView] = useState(null); // null | "appointments" | "emergency" | "medications"
+  // Primary 5 tabs: home | health | voice | search | profile
+  const [activeTab, setActiveTab] = useState("home");
+  // Secondary views: null | "appointments" | "emergency" | "family" | "services"
+  const [subView, setSubView] = useState(null);
   const activePatientId = user?.role === "older_adult" ? user.id : "older_adult";
 
   const [apiOnline, setApiOnline] = useState(true);
@@ -185,74 +184,81 @@ export default function App() {
     userRef.current = user;
   }, [user]);
 
-  const syncAll = useCallback(async ({ quiet = false } = {}) => {
-    if (!userRef.current) return null;
-    if (syncInFlightRef.current) {
-      return syncInFlightRef.current;
-    }
+  useEffect(() => {
+    window.scrollTo({ top: 0, behavior: "instant" });
+  }, [activeTab, subView]);
 
-    if (!quiet) setRefreshing(true);
-    const run = (async () => {
-      try {
-        const [
-          profRes,
-          medRes,
-          reqRes,
-          peopleRes,
-          checkRes,
-          pharmRes,
-          orderRes,
-          medsRes,
-          medLogsRes,
-          apptRes,
-          nOld,
-          nFam,
-          nCare,
-        ] = await Promise.all([
-          fetchProfiles().catch(() => []),
-          fetchMedicalHistory(activePatientId),
-          fetchRequests(),
-          fetchAuthorisedPeople(),
-          fetchCheckIns(),
-          fetchPharmacies(),
-          fetchPharmacyOrders(),
-          fetchMedications(activePatientId),
-          fetchMedicationLogs(activePatientId),
-          fetchAppointments(activePatientId),
-          fetchNotifications("older_adult"),
-          fetchNotifications("family"),
-          fetchNotifications("caregiver"),
-        ]);
-
-        if (!userRef.current) return;
-        if (Array.isArray(profRes)) setProfiles(profRes);
-        setMedical(normalizeMedical(medRes));
-        setRequests(Array.isArray(reqRes) ? reqRes.map(normalizeRequest) : []);
-        setAuthorisedPeople(Array.isArray(peopleRes) ? peopleRes : []);
-        setCheckIns(Array.isArray(checkRes) ? checkRes : []);
-        if (Array.isArray(pharmRes) && pharmRes.length > 0) setPharmacies(pharmRes);
-        setPharmacyOrders(Array.isArray(orderRes) ? orderRes : []);
-        setMedications(Array.isArray(medsRes) ? medsRes : []);
-        setMedicationLogs(Array.isArray(medLogsRes) ? medLogsRes : []);
-        setAppointments(Array.isArray(apptRes) ? apptRes : []);
-        setNotificationsByRole({
-          older_adult: Array.isArray(nOld) ? nOld : [],
-          family: Array.isArray(nFam) ? nFam : [],
-          caregiver: Array.isArray(nCare) ? nCare : [],
-        });
-        setLastSyncedAt(new Date().toISOString());
-        setApiOnline(true);
-      } catch {
-        setApiOnline(false);
-      } finally {
-        syncInFlightRef.current = null;
-        if (!quiet) setRefreshing(false);
+  const syncAll = useCallback(
+    async ({ quiet = false } = {}) => {
+      if (!userRef.current) return null;
+      if (syncInFlightRef.current) {
+        return syncInFlightRef.current;
       }
-    })();
 
-    syncInFlightRef.current = run;
-    return run;
-  }, [activePatientId]);
+      if (!quiet) setRefreshing(true);
+      const run = (async () => {
+        try {
+          const [
+            profRes,
+            medRes,
+            reqRes,
+            peopleRes,
+            checkRes,
+            pharmRes,
+            orderRes,
+            medsRes,
+            medLogsRes,
+            apptRes,
+            nOld,
+            nFam,
+            nCare,
+          ] = await Promise.all([
+            fetchProfiles().catch(() => []),
+            fetchMedicalHistory(activePatientId),
+            fetchRequests(),
+            fetchAuthorisedPeople(),
+            fetchCheckIns(),
+            fetchPharmacies(),
+            fetchPharmacyOrders(),
+            fetchMedications(activePatientId),
+            fetchMedicationLogs(activePatientId),
+            fetchAppointments(activePatientId),
+            fetchNotifications("older_adult"),
+            fetchNotifications("family"),
+            fetchNotifications("caregiver"),
+          ]);
+
+          if (!userRef.current) return;
+          if (Array.isArray(profRes)) setProfiles(profRes);
+          setMedical(normalizeMedical(medRes));
+          setRequests(Array.isArray(reqRes) ? reqRes.map(normalizeRequest) : []);
+          setAuthorisedPeople(Array.isArray(peopleRes) ? peopleRes : []);
+          setCheckIns(Array.isArray(checkRes) ? checkRes : []);
+          if (Array.isArray(pharmRes) && pharmRes.length > 0) setPharmacies(pharmRes);
+          setPharmacyOrders(Array.isArray(orderRes) ? orderRes : []);
+          setMedications(Array.isArray(medsRes) ? medsRes : []);
+          setMedicationLogs(Array.isArray(medLogsRes) ? medLogsRes : []);
+          setAppointments(Array.isArray(apptRes) ? apptRes : []);
+          setNotificationsByRole({
+            older_adult: Array.isArray(nOld) ? nOld : [],
+            family: Array.isArray(nFam) ? nFam : [],
+            caregiver: Array.isArray(nCare) ? nCare : [],
+          });
+          setLastSyncedAt(new Date().toISOString());
+          setApiOnline(true);
+        } catch {
+          setApiOnline(false);
+        } finally {
+          syncInFlightRef.current = null;
+          if (!quiet) setRefreshing(false);
+        }
+      })();
+
+      syncInFlightRef.current = run;
+      return run;
+    },
+    [activePatientId]
+  );
 
   useEffect(() => {
     if (!initialSession?.token) return;
@@ -279,7 +285,7 @@ export default function App() {
 
     async function runAutoAndSync() {
       const now = Date.now();
-      if (now - lastAutoCheckRef.current >= 25000) {
+      if (now - lastAutoCheckRef.current >= 30000) {
         lastAutoCheckRef.current = now;
         try {
           await runAutomationChecks(activePatientId);
@@ -296,7 +302,7 @@ export default function App() {
     }, 20000);
 
     function handleVisibilityChange() {
-      if (!document.hidden) runAutoAndSync();
+      if (!document.hidden && userRef.current) runAutoAndSync();
     }
 
     document.addEventListener("visibilitychange", handleVisibilityChange);
@@ -319,7 +325,7 @@ export default function App() {
       }
     }
     setUser(loggedInUser);
-    setActiveTab(loggedInUser.role === "older_adult" ? "home" : "dashboard");
+    setActiveTab("home");
     setSubView(null);
     syncAll({ quiet: true });
   }
@@ -526,8 +532,8 @@ export default function App() {
   async function handleSendAssistantChat(payload) {
     const result = await sendAssistantChat({ ...payload, patient_id: activePatientId });
     setApiOnline(true);
-    if (result?.escalated) {
-      syncAll({ quiet: true });
+    if (result?.escalated || (Array.isArray(result?.actions_taken) && result.actions_taken.length > 0)) {
+      await syncAll({ quiet: true });
     }
     return result;
   }
@@ -565,126 +571,97 @@ export default function App() {
     return <LoginPage onLogin={handleLogin} />;
   }
 
-  const isSeniorMode = user.role === "older_adult";
-  const roleKey = user.role === "family" ? "family" : user.role === "caregiver" ? "caregiver" : "older_adult";
+  const roleKey =
+    user.role === "family" ? "family" : user.role === "caregiver" ? "caregiver" : "older_adult";
   const roleNotifications = notificationsByRole[roleKey] || [];
-
   const pendingMedCount = medications.filter((m) => m.today_status !== "taken").length;
-  const unreadNotifCount = roleNotifications.filter((n) => !n.read).length;
-  const escalatedCount = requests.filter((r) => r.status === "escalated").length;
-  const activeTaskCount = requests.filter((r) => r.status !== "completed").length;
 
-  // Exact 5-tab navigation per mode
-  const navItems = isSeniorMode
-    ? [
-        { id: "home", label: "Home", shortLabel: "Home", title: "Care Circle", icon: IconHome },
-        {
-          id: "medicines",
-          label: "Medicines",
-          shortLabel: "Medicines",
-          title: "Medicines",
-          icon: IconPill,
-          badge: pendingMedCount,
-        },
-        {
-          id: "assistant",
-          label: "Care Assistant",
-          shortLabel: "Assistant",
-          title: "Care Assistant",
-          icon: IconMic,
-        },
-        {
-          id: "family",
-          label: "Family",
-          shortLabel: "Family",
-          title: "Family & Care Team",
-          icon: IconPeople,
-          badge: unreadNotifCount,
-        },
-        { id: "profile", label: "Profile", shortLabel: "Profile", title: "Profile", icon: IconUser },
-      ]
-    : [
-        {
-          id: "dashboard",
-          label: "Dashboard",
-          shortLabel: "Dashboard",
-          title: "Caregiver Dashboard",
-          icon: IconHome,
-        },
-        {
-          id: "members",
-          label: "Members",
-          shortLabel: "Members",
-          title: "Members & Profiles",
-          icon: IconPeople,
-        },
-        {
-          id: "activities",
-          label: "Activities",
-          shortLabel: "Activities",
-          title: "Care Activities",
-          icon: IconClipboard,
-          badge: activeTaskCount,
-        },
-        {
-          id: "alerts",
-          label: "Alerts",
-          shortLabel: "Alerts",
-          title: "Routine & Emergency Alerts",
-          icon: IconBell,
-          badge: unreadNotifCount + escalatedCount,
-          badgeAlert: escalatedCount > 0,
-        },
-        { id: "profile", label: "Profile", shortLabel: "Profile", title: "Profile", icon: IconUser },
-      ];
+  // EXACT 5-tab mobile bottom nav bar with BIG raised center Voice / Mic button:
+  // Home  |  Health  |  (BIG) Voice  |  Search  |  Profile
+  const navItems = [
+    { id: "home", label: "Home", shortLabel: "Home", icon: IconHome },
+    {
+      id: "health",
+      label: "Health",
+      shortLabel: "Health",
+      icon: IconHeart,
+      badge: pendingMedCount,
+    },
+    {
+      id: "voice",
+      label: "Voice Assistant",
+      shortLabel: "Voice",
+      icon: IconMic,
+      center: true,
+    },
+    { id: "search", label: "Search", shortLabel: "Search", icon: IconSearch },
+    { id: "profile", label: "Profile", shortLabel: "Profile", icon: IconUser },
+  ];
 
   function handleTabChange(nextTab) {
     setSubView(null);
     setActiveTab(nextTab);
   }
 
-  function handleAssistantNavigate(suggested) {
-    if (suggested === "appointments") {
-      setSubView("appointments");
+  function handleNavigateView(target) {
+    if (["home", "health", "voice", "search", "profile"].includes(target)) {
+      setSubView(null);
+      setActiveTab(target);
       return;
     }
-    if (suggested === "medications") {
-      if (isSeniorMode) {
-        setActiveTab("medicines");
-        setSubView(null);
-      } else {
-        setSubView("medications");
-      }
+    if (target === "medications") {
+      setSubView(null);
+      setActiveTab("health");
+      return;
+    }
+    if (["appointments", "emergency", "family", "services"].includes(target)) {
+      setSubView(target);
       return;
     }
     setSubView(null);
-    setActiveTab(isSeniorMode ? "home" : "dashboard");
+    setActiveTab("home");
   }
 
-  const subViewTitle =
+  const titleOverride =
     subView === "emergency"
       ? "Emergency Assistance"
       : subView === "appointments"
-        ? "Doctor Appointments"
-        : subView === "medications"
-          ? "Medicines"
-          : "";
+        ? "Appointments"
+        : subView === "family"
+          ? "Family & Care Team"
+          : subView === "services"
+            ? user.role === "older_adult"
+              ? "Care Requests"
+              : "Caregiver Board"
+            : activeTab === "health"
+              ? "Health"
+              : activeTab === "voice"
+                ? "Voice Assistant"
+                : activeTab === "search"
+                  ? "Search"
+                  : activeTab === "profile"
+                    ? "Profile"
+                    : "";
 
   return (
     <AppShell
       user={user}
       navItems={navItems}
       activeTab={activeTab}
-      titleOverride={subViewTitle}
+      titleOverride={titleOverride}
       onTabChange={handleTabChange}
+      onNavigateView={handleNavigateView}
       onLogout={handleLogout}
       onOpenEmergency={() => setSubView("emergency")}
+      notifications={roleNotifications}
+      onMarkNotificationRead={handleMarkNotificationRead}
+      onMarkAllNotificationsRead={() => handleMarkAllNotificationsRead(roleKey)}
       apiOnline={apiOnline}
       refreshing={refreshing}
       lastSyncedAt={lastSyncedAt}
       onRefresh={() => syncAll({ quiet: false })}
     >
-      {/* Dedicated Sub-Views: Emergency SOS, Appointments, or Caregiver Medicines */}
+      {/* SECONDARY VIEWS (from Quick Actions / Menu Drawer / Search) */}
       {subView === "emergency" && (
         <EmergencyView
           user={user}
@@ -708,31 +685,10 @@ export default function App() {
         />
       )}
 
-      {subView === "medications" && !isSeniorMode && (
-        <CareMedicationView
-          user={user}
-          medical={medical}
-          medications={medications}
-          medicationLogs={medicationLogs}
-          pharmacies={pharmacies}
-          pharmacyOrders={pharmacyOrders}
-          pharmacyOffline={!apiOnline}
-          updatingOrderId={updatingOrderId}
-          pharmacyOrderErrors={pharmacyOrderErrors}
-          onLogMedication={handleLogMedication}
-          onCreateMedication={handleCreateMedication}
-          onDeleteMedication={handleDeleteMedication}
-          onCheckMissedMedications={handleCheckMissedMedications}
-          onPlacePharmacyOrder={handlePlacePharmacyOrder}
-          onAdvancePharmacyOrder={handleAdvancePharmacyOrder}
-        />
-      )}
-
-      {/* SENIOR MODE SCREENS */}
-      {!subView && isSeniorMode && (activeTab === "home" || activeTab === "family") && (
+      {subView === "family" && (
         <OlderAdultView
           user={user}
-          section={activeTab}
+          section="family"
           medications={medications}
           appointments={appointments}
           requests={requests}
@@ -741,49 +697,22 @@ export default function App() {
           notifications={roleNotifications}
           onTabChange={handleTabChange}
           onOpenAppointments={() => setSubView("appointments")}
+          onOpenFamily={() => setSubView("family")}
           onOpenEmergency={() => setSubView("emergency")}
+          onOpenCaregiverDashboard={() => setSubView("services")}
           onLogMedication={handleLogMedication}
           onAnalyzeRequest={handleAnalyzeRequest}
           onCreateRequest={handleCreateRequest}
           onCreateCheckIn={handleCreateCheckIn}
           onMarkNotificationRead={handleMarkNotificationRead}
-          onMarkAllNotificationsRead={() => handleMarkAllNotificationsRead("older_adult")}
+          onMarkAllNotificationsRead={() => handleMarkAllNotificationsRead(roleKey)}
         />
       )}
 
-      {!subView && isSeniorMode && activeTab === "medicines" && (
-        <CareMedicationView
-          user={user}
-          medical={medical}
-          medications={medications}
-          medicationLogs={medicationLogs}
-          pharmacies={pharmacies}
-          pharmacyOrders={pharmacyOrders}
-          pharmacyOffline={!apiOnline}
-          updatingOrderId={updatingOrderId}
-          pharmacyOrderErrors={pharmacyOrderErrors}
-          onLogMedication={handleLogMedication}
-          onCreateMedication={handleCreateMedication}
-          onDeleteMedication={handleDeleteMedication}
-          onCheckMissedMedications={handleCheckMissedMedications}
-          onPlacePharmacyOrder={handlePlacePharmacyOrder}
-          onAdvancePharmacyOrder={handleAdvancePharmacyOrder}
-        />
-      )}
-
-      {!subView && isSeniorMode && activeTab === "assistant" && (
-        <TalkToCareCircleView
-          onSendAssistantChat={handleSendAssistantChat}
-          onNavigate={handleAssistantNavigate}
-          onOpenEmergency={() => setSubView("emergency")}
-        />
-      )}
-
-      {/* CAREGIVER MODE SCREENS */}
-      {!subView && !isSeniorMode && activeTab !== "profile" && (
+      {subView === "services" && (
         <CaregiverDashboardView
           user={user}
-          section={activeTab}
+          section="activities"
           medical={medical}
           profiles={profiles}
           medications={medications}
@@ -796,8 +725,8 @@ export default function App() {
           pharmacyOrders={pharmacyOrders}
           updatingOrderId={updatingOrderId}
           pharmacyOrderErrors={pharmacyOrderErrors}
-          onTabChange={handleTabChange}
-          onOpenMedications={() => setSubView("medications")}
+          onTabChange={handleNavigateView}
+          onOpenMedications={() => handleNavigateView("health")}
           onOpenAppointments={() => setSubView("appointments")}
           onAssignCaregiver={handleAssignCaregiver}
           onCaregiverAction={handleCaregiverAction}
@@ -813,7 +742,71 @@ export default function App() {
         />
       )}
 
-      {/* SHARED PROFILE SCREEN */}
+      {/* PRIMARY 5 TABS: Home | Health | (BIG) Voice | Search | Profile */}
+      {!subView && activeTab === "home" && (
+        <OlderAdultView
+          user={user}
+          section="home"
+          medications={medications}
+          appointments={appointments}
+          requests={requests}
+          authorisedPeople={authorisedPeople}
+          checkIns={checkIns}
+          notifications={roleNotifications}
+          onTabChange={handleTabChange}
+          onOpenAppointments={() => setSubView("appointments")}
+          onOpenFamily={() => setSubView("family")}
+          onOpenEmergency={() => setSubView("emergency")}
+          onOpenCaregiverDashboard={() => setSubView("services")}
+          onLogMedication={handleLogMedication}
+          onAnalyzeRequest={handleAnalyzeRequest}
+          onCreateRequest={handleCreateRequest}
+          onCreateCheckIn={handleCreateCheckIn}
+          onMarkNotificationRead={handleMarkNotificationRead}
+          onMarkAllNotificationsRead={() => handleMarkAllNotificationsRead(roleKey)}
+        />
+      )}
+
+      {!subView && activeTab === "health" && (
+        <CareMedicationView
+          user={user}
+          medical={medical}
+          medications={medications}
+          medicationLogs={medicationLogs}
+          pharmacies={pharmacies}
+          pharmacyOrders={pharmacyOrders}
+          pharmacyOffline={!apiOnline}
+          updatingOrderId={updatingOrderId}
+          pharmacyOrderErrors={pharmacyOrderErrors}
+          onLogMedication={handleLogMedication}
+          onCreateMedication={handleCreateMedication}
+          onDeleteMedication={handleDeleteMedication}
+          onCheckMissedMedications={handleCheckMissedMedications}
+          onPlacePharmacyOrder={handlePlacePharmacyOrder}
+          onAdvancePharmacyOrder={handleAdvancePharmacyOrder}
+        />
+      )}
+
+      {!subView && activeTab === "voice" && (
+        <TalkToCareCircleView
+          onSendAssistantChat={handleSendAssistantChat}
+          onNavigate={handleNavigateView}
+          onOpenEmergency={() => setSubView("emergency")}
+        />
+      )}
+
+      {!subView && activeTab === "search" && (
+        <SearchView
+          user={user}
+          medical={medical}
+          medications={medications}
+          appointments={appointments}
+          requests={requests}
+          authorisedPeople={authorisedPeople}
+          onNavigate={handleNavigateView}
+        />
+      )}
+
       {!subView && activeTab === "profile" && (
         <ProfileView
           user={user}

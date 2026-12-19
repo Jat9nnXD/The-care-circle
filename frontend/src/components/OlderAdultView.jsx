@@ -1,15 +1,17 @@
 import { useState } from "react";
+import seniorsHero from "../assets/seniors-hero.jpg";
 import {
   IconAlert,
   IconCalendar,
   IconCheck,
-  IconClipboard,
   IconClock,
-  IconHelp,
-  IconMapPin,
+  IconHandHeart,
+  IconHeart,
+  IconPeople,
   IconPill,
   IconSend,
   IconShield,
+  IconSmile,
 } from "./Icons";
 import { ActivityTimeline, AuthorisedPeopleSection, NotificationsPanel } from "./shared";
 import { REQUEST_STATUS_META, formatRelativeTime, getTimeGreeting } from "../utils/format";
@@ -25,7 +27,9 @@ export default function OlderAdultView({
   notifications = [],
   onTabChange,
   onOpenAppointments,
+  onOpenFamily,
   onOpenEmergency,
+  onOpenCaregiverDashboard,
   onLogMedication,
   onAnalyzeRequest,
   onCreateRequest,
@@ -33,6 +37,7 @@ export default function OlderAdultView({
   onMarkNotificationRead,
   onMarkAllNotificationsRead,
 }) {
+  const [showCheckInChoices, setShowCheckInChoices] = useState(false);
   const [showRequestForm, setShowRequestForm] = useState(false);
   const [requestText, setRequestText] = useState("");
   const [category, setCategory] = useState("General Help");
@@ -47,19 +52,14 @@ export default function OlderAdultView({
   const [checkInFeedback, setCheckInFeedback] = useState("");
   const [medBusyId, setMedBusyId] = useState(null);
 
-  const [todayFormatted] = useState(() =>
-    new Date().toLocaleDateString("en-IN", {
-      weekday: "long",
-      day: "numeric",
-      month: "long",
-    })
-  );
-
-  const takenCount = medications.filter((m) => m.today_status === "taken").length;
+  const isCaregiver = user.role !== "older_adult";
+  const firstName = (user.name || "Friend").split(" ")[0];
+  const pendingMedCount = medications.filter((m) => m.today_status !== "taken").length;
   const nextMed = medications.find((m) => m.today_status !== "taken") || null;
   const upcomingAppts = appointments.filter((a) => a.status === "upcoming");
   const nextAppt = upcomingAppts[0] || null;
   const latestCheckIn = checkIns[0] || null;
+  const latestCheckState = latestCheckIn?.state || latestCheckIn?.status;
   const activeRequests = requests.filter((r) => r.status !== "completed");
 
   async function handleCheckIn(stateValue) {
@@ -68,8 +68,12 @@ export default function OlderAdultView({
     try {
       await onCreateCheckIn({
         state: stateValue,
-        note: stateValue === "fine" ? "Checked in as feeling fine." : "Requested a family check-in.",
+        note:
+          stateValue === "fine"
+            ? "Checked in as feeling fine."
+            : "Requested a family check-in.",
       });
+      setShowCheckInChoices(false);
       setCheckInFeedback(
         stateValue === "fine"
           ? "Check-in saved. Your family has been updated."
@@ -111,7 +115,7 @@ export default function OlderAdultView({
       });
       setAnalysis(res);
     } catch (err) {
-      setReqError(err?.message || "Could not analyze your request.");
+      setReqError(err?.message || "Could not review your request.");
     } finally {
       setBusyAnalyze(false);
     }
@@ -152,7 +156,7 @@ export default function OlderAdultView({
       <div className="cc-stack view-enter">
         <section className="cc-card-soft">
           <h2 className="font-serif" style={{ margin: "0 0 4px", fontSize: "1.45rem" }}>
-            Your Family &amp; Care Team
+            Family &amp; Care Team
           </h2>
           <p style={{ margin: 0, color: "var(--ink-secondary)" }}>
             Call trusted family members or caregivers anytime with one tap.
@@ -173,86 +177,236 @@ export default function OlderAdultView({
 
   return (
     <div className="cc-stack view-enter">
-      {/* Large Deep Forest-Green Hero Dashboard Card */}
-      <section className="cc-hero-card" aria-label="Daily Care Overview">
-        <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 14, marginBottom: 18 }}>
-          <div>
-            <span className="cc-hero-meta" style={{ marginBottom: 10 }}>
-              <IconCalendar size={14} />
-              <span>{todayFormatted}</span>
-            </span>
-            <h2 className="font-serif" style={{ margin: "6px 0 4px", fontSize: "1.75rem" }}>
-              {getTimeGreeting()}, {user.name.split(" ")[0]}
-            </h2>
-            <p className="cc-hero-sub">
-              {takenCount} of {medications.length} medicines taken today · {upcomingAppts.length} upcoming appointment
-              {upcomingAppts.length === 1 ? "" : "s"}
-            </p>
-          </div>
-          <div className="cc-avatar cc-avatar-lg cc-avatar-hero" aria-hidden="true">
-            {user.initials || "CC"}
-          </div>
+      {/* Greeting + Warm Editorial Senior Couple Illustration */}
+      <section className="cc-greet-row" aria-label="Welcome greeting">
+        <div>
+          <h2 className="cc-greet-title">
+            {getTimeGreeting()},
+            <br />
+            {firstName}
+          </h2>
+          <p className="cc-greet-sub">
+            {isCaregiver ? "Here is today's care summary" : "How are you feeling today?"}
+          </p>
         </div>
-
-        {/* Quick Actions Grid */}
-        <div className="cc-grid-actions">
-          <button
-            type="button"
-            className="cc-action-tile cc-action-tile-hero"
-            onClick={onOpenAppointments}
-          >
-            <span className="cc-action-icon">
-              <IconCalendar size={20} />
-            </span>
-            <span style={{ fontWeight: 700, fontSize: "0.95rem" }}>Schedule Appointment</span>
-          </button>
-
-          <button
-            type="button"
-            className="cc-action-tile cc-action-tile-hero"
-            onClick={() => onTabChange("medicines")}
-          >
-            <span className="cc-action-icon">
-              <IconPill size={20} />
-            </span>
-            <span style={{ fontWeight: 700, fontSize: "0.95rem" }}>Medication</span>
-          </button>
-
-          <button
-            type="button"
-            className="cc-action-tile cc-action-tile-hero"
-            onClick={() => setShowRequestForm((v) => !v)}
-          >
-            <span className="cc-action-icon">
-              <IconHelp size={20} />
-            </span>
-            <span style={{ fontWeight: 700, fontSize: "0.95rem" }}>Request Assistance</span>
-          </button>
-
-          <button
-            type="button"
-            className="cc-action-tile cc-action-tile-hero"
-            onClick={() => {
-              const el = document.getElementById("cc-senior-tasks");
-              el?.scrollIntoView({ behavior: "smooth" });
-            }}
-          >
-            <span className="cc-action-icon">
-              <IconClipboard size={20} />
-            </span>
-            <span style={{ fontWeight: 700, fontSize: "0.95rem" }}>My Tasks</span>
-          </button>
+        <div className="cc-greet-art-wrap">
+          <img
+            src={seniorsHero}
+            alt="Smiling older Indian couple"
+            className="cc-greet-art"
+          />
         </div>
       </section>
 
+      {/* Soft Peach Daily Wellness Check-In Card */}
+      <section className="cc-wellness-card" aria-label="Daily Wellness Check-In">
+        <div style={{ minWidth: 0, flex: 1 }}>
+          <h3
+            style={{
+              margin: 0,
+              fontFamily: "var(--font-sans)",
+              fontSize: "1.12rem",
+              fontWeight: 700,
+              color: "var(--ink-primary)",
+            }}
+          >
+            Daily Wellness
+          </h3>
+          <p style={{ margin: "4px 0 14px", fontSize: "0.9rem", color: "var(--ink-secondary)" }}>
+            {latestCheckIn
+              ? latestCheckState === "fine"
+                ? `Feeling fine · ${formatRelativeTime(latestCheckIn.created_at)}`
+                : `Check-in requested · ${formatRelativeTime(latestCheckIn.created_at)}`
+              : "Let's take care of you today"}
+          </p>
+
+          {!showCheckInChoices ? (
+            <button
+              type="button"
+              className="cc-btn cc-btn-primary cc-btn-pill cc-btn-sm"
+              style={{ minHeight: 42, padding: "8px 20px" }}
+              onClick={() => setShowCheckInChoices(true)}
+            >
+              {latestCheckIn ? "Update check in" : "Check in"}
+            </button>
+          ) : (
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+              <button
+                type="button"
+                className="cc-btn cc-btn-primary cc-btn-pill cc-btn-sm"
+                disabled={checkInBusy}
+                onClick={() => handleCheckIn("fine")}
+              >
+                <IconCheck size={15} />
+                <span>I am fine</span>
+              </button>
+              <button
+                type="button"
+                className="cc-btn cc-btn-outline cc-btn-pill cc-btn-sm"
+                disabled={checkInBusy}
+                onClick={() => handleCheckIn("need_check")}
+              >
+                <span>Check on me</span>
+              </button>
+            </div>
+          )}
+        </div>
+
+        <div className="cc-wellness-ring" aria-hidden="true">
+          <div
+            className={`cc-wellness-core ${
+              latestCheckState === "fine"
+                ? "checked"
+                : latestCheckState === "need_check"
+                  ? "need-check"
+                  : ""
+            }`}
+          >
+            {latestCheckState === "fine" ? <IconCheck size={28} /> : <IconSmile size={30} />}
+          </div>
+        </div>
+      </section>
+
+      {checkInFeedback && (
+        <div className="cc-notice cc-notice-ok" role="status">
+          <IconCheck size={17} />
+          <span>{checkInFeedback}</span>
+        </div>
+      )}
+
       {reqNotice && (
         <div className="cc-notice cc-notice-ok" role="status">
-          <IconCheck size={18} />
+          <IconCheck size={17} />
           <span>{reqNotice}</span>
         </div>
       )}
 
-      {/* Request Assistance Flow (when opened from Quick Action) */}
+      {/* Caregiver Quick Access Banner when signed in as Caregiver or Family */}
+      {isCaregiver && onOpenCaregiverDashboard && (
+        <section className="cc-card-soft" style={{ padding: 16 }}>
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "space-between",
+              gap: 12,
+              flexWrap: "wrap",
+            }}
+          >
+            <div>
+              <p style={{ margin: 0, fontWeight: 700, fontSize: "0.98rem" }}>
+                Caregiver Coordination Board
+              </p>
+              <p style={{ margin: "2px 0 0", fontSize: "0.84rem", color: "var(--ink-secondary)" }}>
+                {activeRequests.length} active request{activeRequests.length === 1 ? "" : "s"} ·{" "}
+                {pendingMedCount} pending medicine{pendingMedCount === 1 ? "" : "s"}
+              </p>
+            </div>
+            <button
+              type="button"
+              className="cc-btn cc-btn-primary cc-btn-sm cc-btn-pill"
+              onClick={onOpenCaregiverDashboard}
+            >
+              Open Board
+            </button>
+          </div>
+        </section>
+      )}
+
+      {/* "What would you like to do?" — 3×2 Soft Pastel Action Grid */}
+      <section aria-label="Quick actions">
+        <h3
+          style={{
+            margin: "2px 0 12px",
+            fontFamily: "var(--font-sans)",
+            fontSize: "1.12rem",
+            fontWeight: 700,
+            color: "var(--ink-primary)",
+          }}
+        >
+          What would you like to do?
+        </h3>
+
+        <div className="cc-pastel-grid">
+          <button
+            type="button"
+            className="cc-pastel-tile cc-tile-rose"
+            onClick={() => onTabChange("health")}
+          >
+            <span className="cc-pastel-tile-icon">
+              <IconHeart size={22} />
+            </span>
+            <span className="cc-pastel-tile-title">Health</span>
+            <span className="cc-pastel-tile-sub">Track &amp; summary</span>
+          </button>
+
+          <button
+            type="button"
+            className="cc-pastel-tile cc-tile-sky"
+            onClick={() => onTabChange("health")}
+          >
+            <span className="cc-pastel-tile-icon">
+              <IconPill size={22} />
+            </span>
+            <span className="cc-pastel-tile-title">Medication</span>
+            <span className="cc-pastel-tile-sub">
+              {pendingMedCount > 0 ? `${pendingMedCount} due today` : "All taken"}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            className="cc-pastel-tile cc-tile-sage"
+            onClick={onOpenFamily}
+          >
+            <span className="cc-pastel-tile-icon">
+              <IconPeople size={22} />
+            </span>
+            <span className="cc-pastel-tile-title">Connect</span>
+            <span className="cc-pastel-tile-sub">Family &amp; team</span>
+          </button>
+
+          <button
+            type="button"
+            className="cc-pastel-tile cc-tile-lavender"
+            onClick={onOpenAppointments}
+          >
+            <span className="cc-pastel-tile-icon">
+              <IconCalendar size={22} />
+            </span>
+            <span className="cc-pastel-tile-title">Visits</span>
+            <span className="cc-pastel-tile-sub">
+              {upcomingAppts.length} upcoming
+            </span>
+          </button>
+
+          <button
+            type="button"
+            className="cc-pastel-tile cc-tile-peach"
+            onClick={() => setShowRequestForm((v) => !v)}
+          >
+            <span className="cc-pastel-tile-icon">
+              <IconHandHeart size={22} />
+            </span>
+            <span className="cc-pastel-tile-title">Care Services</span>
+            <span className="cc-pastel-tile-sub">Ask for help</span>
+          </button>
+
+          <button
+            type="button"
+            className="cc-pastel-tile cc-tile-mint"
+            onClick={onOpenEmergency}
+          >
+            <span className="cc-pastel-tile-icon">
+              <IconShield size={22} />
+            </span>
+            <span className="cc-pastel-tile-title">Emergency</span>
+            <span className="cc-pastel-tile-sub">SOS &amp; contacts</span>
+          </button>
+        </div>
+      </section>
+
+      {/* Request Assistance Inline Card (opened by "Care Services") */}
       {showRequestForm && (
         <section className="cc-card" aria-label="Request Assistance">
           <div className="cc-section-head">
@@ -278,33 +432,24 @@ export default function OlderAdultView({
 
           {!analysis ? (
             <form onSubmit={handleAnalyze} className="cc-stack">
-              <div className="cc-field">
-                <label className="cc-label">What kind of help do you need?</label>
-                <div className="cc-pills">
-                  {["General Help", "Transport", "Groceries", "Medicine"].map((cat) => (
-                    <button
-                      key={cat}
-                      type="button"
-                      className={`cc-pill ${category === cat ? "active" : ""}`}
-                      onClick={() => setCategory(cat)}
-                    >
-                      {cat}
-                    </button>
-                  ))}
-                </div>
+              <div className="cc-pills">
+                {["General Help", "Transport", "Groceries", "Medicine"].map((cat) => (
+                  <button
+                    key={cat}
+                    type="button"
+                    className={`cc-pill ${category === cat ? "active" : ""}`}
+                    onClick={() => setCategory(cat)}
+                  >
+                    {cat}
+                  </button>
+                ))}
               </div>
-              <div className="cc-field">
-                <label className="cc-label" htmlFor="cc-help-desc">
-                  Describe your request
-                </label>
-                <textarea
-                  id="cc-help-desc"
-                  className="cc-textarea"
-                  placeholder="e.g. I need a ride to City Hospital tomorrow at 10 AM..."
-                  value={requestText}
-                  onChange={(e) => setRequestText(e.target.value)}
-                />
-              </div>
+              <textarea
+                className="cc-textarea"
+                placeholder="e.g. I need help going to City Hospital tomorrow at 10 AM..."
+                value={requestText}
+                onChange={(e) => setRequestText(e.target.value)}
+              />
               <button type="submit" className="cc-btn cc-btn-primary" disabled={busyAnalyze}>
                 <IconSend size={17} />
                 <span>{busyAnalyze ? "Preparing..." : "Review Request"}</span>
@@ -312,40 +457,25 @@ export default function OlderAdultView({
             </form>
           ) : (
             <div className="cc-stack">
-              <div className="cc-card-warm" style={{ padding: 16 }}>
-                <p style={{ margin: "0 0 6px", fontWeight: 700 }}>
+              <div className="cc-card-warm" style={{ padding: 14 }}>
+                <p style={{ margin: "0 0 4px", fontWeight: 700 }}>
                   {analysis.confirmation_summary || "Confirm your assistance request"}
                 </p>
-                <p style={{ margin: 0, fontSize: "0.9rem", color: "var(--ink-secondary)" }}>
+                <p style={{ margin: 0, fontSize: "0.88rem", color: "var(--ink-secondary)" }}>
                   Category: {analysis.category} · Urgency: {analysis.urgency}
                 </p>
-                {analysis.booking_disclaimer && (
-                  <p style={{ margin: "8px 0 0", fontSize: "0.84rem", color: "var(--ink-muted)" }}>
-                    {analysis.booking_disclaimer}
-                  </p>
-                )}
               </div>
-
-              {Array.isArray(analysis.clarification_questions) && analysis.clarification_questions.length > 0 && (
-                <div className="cc-field">
-                  <label className="cc-label">
-                    {analysis.clarification_questions[0]}
-                  </label>
+              {Array.isArray(analysis.clarification_questions) &&
+                analysis.clarification_questions.length > 0 && (
                   <input
                     className="cc-input"
-                    placeholder="Add details (optional)..."
+                    placeholder={analysis.clarification_questions[0]}
                     value={clarifyAnswer}
                     onChange={(e) => setClarifyAnswer(e.target.value)}
                   />
-                </div>
-              )}
-
+                )}
               <div style={{ display: "flex", gap: 10 }}>
-                <button
-                  type="button"
-                  className="cc-btn cc-btn-outline"
-                  onClick={() => setAnalysis(null)}
-                >
+                <button type="button" className="cc-btn cc-btn-outline" onClick={() => setAnalysis(null)}>
                   Edit
                 </button>
                 <button
@@ -356,7 +486,7 @@ export default function OlderAdultView({
                   onClick={handleConfirmRequest}
                 >
                   <IconCheck size={17} />
-                  <span>{busySubmit ? "Sending..." : "Confirm & Notify Care Circle"}</span>
+                  <span>{busySubmit ? "Sending..." : "Confirm & Notify"}</span>
                 </button>
               </div>
             </div>
@@ -364,221 +494,164 @@ export default function OlderAdultView({
         </section>
       )}
 
-      {/* Daily Check-In + Next Medication Reminder */}
-      <div className="cc-grid-2">
-        {/* Daily Check-In Status */}
-        <section className="cc-card" aria-label="Daily Check-In Status">
-          <div className="cc-section-head">
-            <h3 className="cc-section-title">Daily Check-In</h3>
-            <span className={`cc-badge ${(latestCheckIn?.state || latestCheckIn?.status) === "fine" ? "cc-badge-ok" : "cc-badge-neutral"}`}>
-              {latestCheckIn
-                ? (latestCheckIn.state || latestCheckIn.status) === "fine"
-                  ? "Feeling Fine"
-                  : "Check Requested"
-                : "Pending Today"}
-            </span>
-          </div>
-          <p style={{ margin: "0 0 14px", color: "var(--ink-secondary)", fontSize: "0.94rem" }}>
-            {latestCheckIn
-              ? `Last check-in ${formatRelativeTime(latestCheckIn.created_at)}.`
-              : "Let your family know how you are feeling today."}
-          </p>
-          <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
-            <button
-              type="button"
-              className="cc-btn cc-btn-primary"
-              style={{ flex: 1 }}
-              disabled={checkInBusy}
-              onClick={() => handleCheckIn("fine")}
-            >
-              <IconCheck size={17} />
-              <span>I am fine</span>
-            </button>
-            <button
-              type="button"
-              className="cc-btn cc-btn-outline"
-              style={{ flex: 1 }}
-              disabled={checkInBusy}
-              onClick={() => handleCheckIn("need_check")}
-            >
-              <span>Check on me</span>
-            </button>
-          </div>
-          {checkInFeedback && (
-            <p style={{ margin: "10px 0 0", fontSize: "0.86rem", color: "var(--green-primary)", fontWeight: 600 }}>
-              {checkInFeedback}
-            </p>
-          )}
-        </section>
-
-        {/* Next Medication Reminder */}
-        <section className="cc-card" aria-label="Next Medication Reminder">
-          <div className="cc-section-head">
-            <h3 className="cc-section-title">Next Medicine</h3>
-            <button
-              type="button"
-              className="cc-btn cc-btn-outline cc-btn-sm"
-              onClick={() => onTabChange("medicines")}
-            >
-              View All
-            </button>
-          </div>
-
-          {nextMed ? (
-            <div className="cc-card-soft" style={{ padding: 14 }}>
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 10 }}>
-                <div>
-                  <p style={{ margin: 0, fontWeight: 700, fontSize: "1.05rem" }}>{nextMed.name}</p>
-                  <p style={{ margin: "2px 0 0", fontSize: "0.9rem", color: "var(--green-primary)", fontWeight: 600 }}>
-                    {nextMed.dosage}
-                  </p>
-                  <p style={{ margin: "4px 0 0", fontSize: "0.84rem", color: "var(--ink-secondary)", display: "flex", alignItems: "center", gap: 5 }}>
-                    <IconClock size={14} />
-                    <span>
-                      {nextMed.schedule_time} {nextMed.schedule_label ? `· ${nextMed.schedule_label}` : ""}
-                    </span>
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  className="cc-btn cc-btn-primary cc-btn-sm"
-                  disabled={medBusyId === nextMed.id}
-                  onClick={() => handleQuickTakeMed(nextMed)}
-                >
-                  <IconCheck size={15} />
-                  <span>{medBusyId === nextMed.id ? "Saving..." : "Mark Taken"}</span>
-                </button>
-              </div>
-            </div>
-          ) : (
-            <div className="cc-notice cc-notice-ok">
-              <IconCheck size={18} />
-              <span>All scheduled medicines for today are marked taken.</span>
-            </div>
-          )}
-        </section>
-      </div>
-
-      {/* Upcoming Appointments */}
-      <section className="cc-card" aria-label="Upcoming Appointments">
-        <div className="cc-section-head">
-          <h3 className="cc-section-title">Upcoming Appointments</h3>
+      {/* Upcoming Appointment (Soft Peach Card — Eldora Style) */}
+      <section aria-label="Upcoming appointments">
+        <div className="cc-section-head" style={{ marginBottom: 10 }}>
+          <h3
+            style={{
+              margin: 0,
+              fontFamily: "var(--font-sans)",
+              fontSize: "1.12rem",
+              fontWeight: 700,
+              color: "var(--ink-primary)",
+            }}
+          >
+            Upcoming
+          </h3>
           <button
             type="button"
-            className="cc-btn cc-btn-secondary cc-btn-sm"
             onClick={onOpenAppointments}
+            style={{
+              border: "none",
+              background: "transparent",
+              color: "var(--green-primary)",
+              fontWeight: 600,
+              fontSize: "0.88rem",
+              padding: "4px 6px",
+            }}
           >
-            Manage Visits
+            View all
           </button>
         </div>
 
         {nextAppt ? (
-          <div className="cc-card-warm" style={{ padding: 16 }}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 12, flexWrap: "wrap" }}>
-              <div>
-                <p style={{ margin: 0, fontWeight: 700, fontSize: "1.05rem" }}>{nextAppt.doctor_name}</p>
-                <p style={{ margin: "4px 0 0", fontSize: "0.9rem", color: "var(--ink-secondary)" }}>
-                  {nextAppt.appointment_date} at {nextAppt.appointment_time}
-                  {nextAppt.specialty ? ` · ${nextAppt.specialty}` : ""}
+          <button type="button" className="cc-upcoming-card" onClick={onOpenAppointments}>
+            <span className="cc-upcoming-icon">
+              <IconCalendar size={22} />
+            </span>
+            <div style={{ minWidth: 0, flex: 1 }}>
+              <p style={{ margin: 0, fontWeight: 700, fontSize: "0.98rem", color: "var(--ink-primary)" }}>
+                Doctor Appointment
+              </p>
+              <p style={{ margin: "2px 0 0", fontSize: "0.86rem", color: "var(--ink-secondary)" }}>
+                {nextAppt.doctor_name} · {nextAppt.appointment_date} · {nextAppt.appointment_time}
+              </p>
+              {nextAppt.clinic_name && (
+                <p style={{ margin: "2px 0 0", fontSize: "0.84rem", color: "var(--ink-muted)" }}>
+                  {nextAppt.clinic_name}
                 </p>
-                {nextAppt.clinic_name && (
-                  <p style={{ margin: "4px 0 0", fontSize: "0.86rem", color: "var(--ink-muted)", display: "flex", alignItems: "center", gap: 5 }}>
-                    <IconMapPin size={14} />
-                    <span>{nextAppt.clinic_name}</span>
-                  </p>
-                )}
-              </div>
-              <button
-                type="button"
-                className="cc-btn cc-btn-outline cc-btn-sm"
-                onClick={onOpenAppointments}
-              >
-                Reschedule / Details
-              </button>
+              )}
             </div>
-          </div>
+          </button>
         ) : (
-          <p style={{ margin: 0, color: "var(--ink-muted)" }}>
-            No upcoming appointments scheduled.
-          </p>
+          <button type="button" className="cc-upcoming-card" onClick={onOpenAppointments}>
+            <span className="cc-upcoming-icon">
+              <IconCalendar size={22} />
+            </span>
+            <div style={{ minWidth: 0, flex: 1 }}>
+              <p style={{ margin: 0, fontWeight: 700, fontSize: "0.98rem" }}>No upcoming visits</p>
+              <p style={{ margin: "2px 0 0", fontSize: "0.86rem", color: "var(--ink-secondary)" }}>
+                Tap to schedule a doctor appointment
+              </p>
+            </div>
+          </button>
         )}
       </section>
 
-      {/* My Tasks / Active Care Requests */}
-      <section id="cc-senior-tasks" className="cc-card" aria-label="My Tasks">
+      {/* Next Medicine Reminder Card */}
+      <section className="cc-card" aria-label="Next medication reminder">
         <div className="cc-section-head">
-          <h3 className="cc-section-title">My Tasks &amp; Assistance Requests</h3>
+          <h3 className="cc-section-title" style={{ fontFamily: "var(--font-sans)", fontSize: "1.05rem", fontWeight: 700 }}>
+            Next Medicine
+          </h3>
           <button
             type="button"
-            className="cc-btn cc-btn-primary cc-btn-sm"
-            onClick={() => setShowRequestForm(true)}
+            onClick={() => onTabChange("health")}
+            style={{
+              border: "none",
+              background: "transparent",
+              color: "var(--green-primary)",
+              fontWeight: 600,
+              fontSize: "0.86rem",
+            }}
           >
-            New Request
+            See schedule
           </button>
         </div>
 
-        {activeRequests.length === 0 ? (
-          <p style={{ margin: 0, color: "var(--ink-muted)" }}>
-            No active requests right now. Tap &ldquo;Request Assistance&rdquo; above anytime you need help.
-          </p>
+        {nextMed ? (
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
+            <div style={{ minWidth: 0, flex: 1 }}>
+              <p style={{ margin: 0, fontWeight: 700, fontSize: "1rem" }}>{nextMed.name}</p>
+              <p style={{ margin: "2px 0 0", fontSize: "0.86rem", color: "var(--green-primary)", fontWeight: 600 }}>
+                {nextMed.dosage}
+              </p>
+              <p style={{ margin: "3px 0 0", fontSize: "0.82rem", color: "var(--ink-muted)", display: "flex", alignItems: "center", gap: 4 }}>
+                <IconClock size={13} />
+                <span>
+                  {nextMed.schedule_time} {nextMed.schedule_label ? `· ${nextMed.schedule_label}` : ""}
+                </span>
+              </p>
+            </div>
+            <button
+              type="button"
+              className="cc-btn cc-btn-primary cc-btn-pill cc-btn-sm"
+              disabled={medBusyId === nextMed.id}
+              onClick={() => handleQuickTakeMed(nextMed)}
+            >
+              <IconCheck size={15} />
+              <span>{medBusyId === nextMed.id ? "Saving..." : "Mark Taken"}</span>
+            </button>
+          </div>
         ) : (
+          <div className="cc-notice cc-notice-ok">
+            <IconCheck size={17} />
+            <span>All medicines for today are taken.</span>
+          </div>
+        )}
+      </section>
+
+      {/* Active Requests Summary (only when there are open items) */}
+      {activeRequests.length > 0 && (
+        <section className="cc-card" aria-label="Active care requests">
+          <div className="cc-section-head">
+            <h3 className="cc-section-title" style={{ fontFamily: "var(--font-sans)", fontSize: "1.05rem", fontWeight: 700 }}>
+              Active Requests ({activeRequests.length})
+            </h3>
+          </div>
           <div>
-            {activeRequests.slice(0, 5).map((req) => {
+            {activeRequests.slice(0, 3).map((req) => {
               const meta = REQUEST_STATUS_META[req.status] || REQUEST_STATUS_META.pending;
               return (
                 <div key={req.id} className="cc-list-row">
-                  <div>
-                    <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-                      <span style={{ fontWeight: 700 }}>{req.category || "Care Request"}</span>
-                      <span className={`cc-badge ${req.status === "escalated" ? "cc-badge-alert" : req.status === "completed" ? "cc-badge-ok" : "cc-badge-info"}`}>
+                  <div style={{ minWidth: 0, flex: 1 }}>
+                    <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+                      <span style={{ fontWeight: 700, fontSize: "0.94rem" }}>
+                        {req.title || req.category}
+                      </span>
+                      <span
+                        className={`cc-badge ${
+                          req.status === "escalated" ? "cc-badge-alert" : "cc-badge-info"
+                        }`}
+                      >
                         {meta.label}
                       </span>
                     </div>
-                    <p style={{ margin: "4px 0 0", fontSize: "0.94rem" }}>{req.title || req.details || req.description}</p>
                     <p style={{ margin: "2px 0 0", fontSize: "0.82rem", color: "var(--ink-muted)" }}>
-                      Assigned to: {req.assigned_to || "Pending"}
+                      Assigned: {req.assigned_to || "Pending"}
                     </p>
                   </div>
-                  <span style={{ fontSize: "0.78rem", color: "var(--ink-muted)", whiteSpace: "nowrap" }}>
+                  <span style={{ fontSize: "0.76rem", color: "var(--ink-muted)", whiteSpace: "nowrap" }}>
                     {formatRelativeTime(req.created_at)}
                   </span>
                 </div>
               );
             })}
           </div>
-        )}
-      </section>
+        </section>
+      )}
 
-      {/* Emergency SOS Banner */}
-      <section className="cc-sos-card" style={{ textAlign: "left" }}>
-        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
-          <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-            <IconShield size={22} />
-            <div>
-              <p style={{ margin: 0, fontWeight: 700, color: "var(--emergency-dark)" }}>
-                Need urgent help right now?
-              </p>
-              <p style={{ margin: 0, fontSize: "0.88rem", color: "var(--ink-secondary)" }}>
-                Open Emergency Assistance to alert your caregiver and family.
-              </p>
-            </div>
-          </div>
-          <button type="button" className="cc-btn cc-btn-emergency" onClick={onOpenEmergency}>
-            <IconAlert size={18} />
-            <span>Emergency SOS</span>
-          </button>
-        </div>
-      </section>
-
-      {/* Recent Family Updates & Activity */}
-      <NotificationsPanel
-        notifications={notifications}
-        onMarkRead={onMarkNotificationRead}
-        onMarkAllRead={onMarkAllNotificationsRead}
-        title="Recent Family Updates"
-      />
-
-      <ActivityTimeline requests={requests} checkIns={checkIns} limit={5} />
+      <ActivityTimeline requests={requests} checkIns={checkIns} limit={4} />
     </div>
   );
 }

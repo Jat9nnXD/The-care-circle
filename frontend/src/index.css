@@ -1010,8 +1010,417 @@ button {
 }
 
 /* ============================================================
-   Legacy / Pharmacy / Voice Utility Compatibility
+   Eldora-Inspired Care Circle Mobile Home & Raised Voice Nav
    ============================================================ */
+
+/* Mobile App Top Header (Menu | Care Circle Serif | Bell) */
+.cc-app-header {
+  position: sticky;
+  top: 0;
+  z-index: 25;
+  background: rgba(247, 245, 239, 0.96);
+  backdrop-filter: blur(8px);
+  padding: 12px 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  border-bottom: 1px solid rgba(227, 223, 213, 0.65);
+}
+
+.cc-icon-btn {
+  position: relative;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--ink-primary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background-color 140ms ease, border-color 140ms ease;
+  flex-shrink: 0;
+}
+
+.cc-icon-btn:hover {
+  background: var(--bg-warm-tint);
+  border-color: var(--border);
+}
+
+.cc-header-dot {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: var(--radius-pill);
+  background: var(--emergency);
+  color: #ffffff;
+  font-size: 0.68rem;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 2px solid var(--bg-canvas);
+}
+
+/* Greeting Row with Warm Senior Couple Illustration */
+.cc-greet-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(132px, 0.85fr);
+  align-items: center;
+  gap: 10px;
+  padding: 6px 2px 2px;
+}
+
+.cc-greet-title {
+  margin: 0;
+  font-family: var(--font-sans);
+  font-size: clamp(1.55rem, 6vw, 1.95rem);
+  font-weight: 700;
+  line-height: 1.18;
+  letter-spacing: -0.02em;
+  color: var(--ink-primary);
+}
+
+.cc-greet-sub {
+  margin: 8px 0 0;
+  font-size: 0.96rem;
+  color: var(--ink-secondary);
+}
+
+.cc-greet-art-wrap {
+  display: flex;
+  justify-content: flex-end;
+  align-items: flex-end;
+  overflow: hidden;
+  border-radius: var(--radius-lg);
+}
+
+.cc-greet-art {
+  width: 100%;
+  max-width: 168px;
+  aspect-ratio: 1 / 1;
+  object-fit: cover;
+  object-position: center top;
+  display: block;
+  mix-blend-mode: multiply;
+}
+
+/* Soft Peach Daily Wellness Check-In Card */
+.cc-wellness-card {
+  background: linear-gradient(135deg, #fdf3ea 0%, #fceadb 100%);
+  border: 1px solid #f2dac4;
+  border-radius: var(--radius-xl);
+  padding: 20px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  box-shadow: 0 4px 16px rgba(180, 118, 68, 0.08);
+}
+
+.cc-wellness-ring {
+  width: 78px;
+  height: 78px;
+  border-radius: 50%;
+  background: rgba(246, 198, 152, 0.35);
+  border: 6px solid rgba(242, 182, 128, 0.5);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.cc-wellness-core {
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  background: #f8c663;
+  color: #5b3b0a;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.cc-wellness-core.checked {
+  background: var(--green-primary);
+  color: #ffffff;
+}
+
+.cc-wellness-core.need-check {
+  background: var(--emergency);
+  color: #ffffff;
+}
+
+svg {
+  flex-shrink: 0;
+}
+
+input[type="search"]::-webkit-search-decoration,
+input[type="search"]::-webkit-search-cancel-button,
+input[type="search"]::-webkit-search-results-button,
+input[type="search"]::-webkit-search-results-decoration {
+  -webkit-appearance: none;
+  appearance: none;
+  display: none;
+}
+
+/* "What would you like to do?" 3×2 Pastel Grid */
+.cc-pastel-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-auto-rows: 1fr;
+  gap: 12px;
+}
+
+@media (max-width: 340px) {
+  .cc-pastel-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 680px) {
+  .cc-pastel-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 14px;
+  }
+}
+
+.cc-pastel-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 6px;
+  padding: 16px 8px;
+  min-height: 118px;
+  border-radius: var(--radius-lg);
+  border: 1px solid rgba(28, 41, 36, 0.05);
+  background: var(--tile-bg, #ffffff);
+  color: var(--ink-primary);
+  box-shadow: 0 2px 8px rgba(28, 41, 36, 0.04);
+  transition: transform 140ms ease, box-shadow 140ms ease, border-color 140ms ease;
+}
+
+.cc-pastel-tile:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 6px 16px rgba(6, 78, 59, 0.09);
+  border-color: rgba(6, 78, 59, 0.18);
+}
+
+.cc-pastel-tile-icon {
+  width: 44px;
+  height: 44px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.72);
+  color: var(--tile-fg, var(--green-primary));
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 2px;
+}
+
+.cc-pastel-tile-title {
+  margin: 0;
+  font-size: 0.9rem;
+  font-weight: 700;
+  color: var(--ink-primary);
+  line-height: 1.2;
+}
+
+.cc-pastel-tile-sub {
+  margin: 0;
+  font-size: 0.72rem;
+  color: var(--ink-secondary);
+  line-height: 1.25;
+}
+
+/* Tile pastel variants */
+.cc-tile-rose { --tile-bg: #fbeee9; --tile-fg: #c94e4e; }
+.cc-tile-sky { --tile-bg: #eaf3f9; --tile-fg: #2b7499; }
+.cc-tile-sage { --tile-bg: #e7f1e8; --tile-fg: #064e3b; }
+.cc-tile-lavender { --tile-bg: #f1ecf8; --tile-fg: #6b4fa1; }
+.cc-tile-peach { --tile-bg: #fcf0e4; --tile-fg: #c06a2b; }
+.cc-tile-mint { --tile-bg: #e8f3ef; --tile-fg: #0f6b56; }
+
+/* Soft Peach Upcoming Card */
+.cc-upcoming-card {
+  background: #fdeee2;
+  border: 1px solid #f2dac4;
+  border-radius: var(--radius-lg);
+  padding: 16px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  text-align: left;
+  transition: transform 140ms ease, border-color 140ms ease;
+}
+
+.cc-upcoming-card:hover {
+  border-color: #d9b08c;
+  transform: translateY(-1px);
+}
+
+.cc-upcoming-icon {
+  width: 48px;
+  height: 48px;
+  border-radius: 14px;
+  background: #fae0cb;
+  color: #c76531;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+/* Raised Center Voice / Mic Bottom Navigation Bar */
+.cc-bottom-nav-raised {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 30;
+  background: rgba(255, 255, 255, 0.98);
+  backdrop-filter: blur(10px);
+  border-top: 1px solid var(--border);
+  box-shadow: 0 -6px 24px rgba(28, 41, 36, 0.07);
+  display: grid;
+  grid-template-columns: 1fr 1fr 82px 1fr 1fr;
+  align-items: end;
+  padding: 6px 6px calc(8px + env(safe-area-inset-bottom, 0px));
+  min-height: var(--nav-height);
+}
+
+.cc-bottom-tab-center-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  position: relative;
+}
+
+.cc-bottom-voice-btn {
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  border: 5px solid var(--bg-canvas);
+  background: linear-gradient(160deg, var(--green-primary) 0%, var(--green-dark) 100%);
+  color: #ffffff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin-top: -32px;
+  box-shadow: 0 10px 24px rgba(6, 78, 59, 0.34);
+  transition: transform 140ms ease, box-shadow 140ms ease;
+}
+
+.cc-bottom-voice-btn:hover {
+  transform: translateY(-2px) scale(1.03);
+  box-shadow: 0 14px 28px rgba(6, 78, 59, 0.4);
+}
+
+.cc-bottom-voice-btn.active {
+  background: linear-gradient(160deg, #0b6e53 0%, var(--green-primary) 100%);
+  box-shadow: 0 0 0 4px rgba(6, 78, 59, 0.2), 0 12px 26px rgba(6, 78, 59, 0.38);
+}
+
+.cc-bottom-voice-label {
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--green-primary);
+  margin-top: 2px;
+  line-height: 1.1;
+}
+
+@media (min-width: 900px) {
+  .cc-bottom-nav-raised {
+    display: none !important;
+  }
+}
+
+/* Slide-Out Menu & Alerts Drawer */
+.cc-drawer-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  background: rgba(28, 41, 36, 0.42);
+  display: flex;
+  justify-content: flex-start;
+}
+
+.cc-drawer-backdrop.right {
+  justify-content: flex-end;
+}
+
+.cc-drawer {
+  width: min(320px, 86vw);
+  height: 100dvh;
+  background: var(--bg-canvas);
+  border-right: 1px solid var(--border);
+  box-shadow: 12px 0 36px rgba(28, 41, 36, 0.16);
+  padding: 20px 16px calc(24px + env(safe-area-inset-bottom, 0px));
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  overflow-y: auto;
+}
+
+.cc-drawer-backdrop.right .cc-drawer {
+  border-right: none;
+  border-left: 1px solid var(--border);
+  box-shadow: -12px 0 36px rgba(28, 41, 36, 0.16);
+}
+
+.cc-drawer-link {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 48px;
+  padding: 10px 14px;
+  border-radius: var(--radius-md);
+  border: 1px solid transparent;
+  background: var(--bg-surface);
+  color: var(--ink-primary);
+  font-weight: 600;
+  font-size: 0.96rem;
+  text-align: left;
+  transition: background-color 140ms ease, border-color 140ms ease;
+}
+
+.cc-drawer-link:hover {
+  background: var(--green-soft);
+  border-color: var(--green-soft-border);
+}
+
+/* Search View warm palette helper styles */
+.cc-search-group-title {
+  margin: 0 0 10px;
+  font-size: 0.96rem;
+  font-weight: 700;
+  color: var(--ink-primary);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.cc-search-hit {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px;
+  border-radius: var(--radius-md);
+  background: var(--bg-subtle);
+  border: 1px solid var(--border);
+}
+
+/* Legacy / Pharmacy / Voice Utility Compatibility */
 .voice-listening-dot {
   width: 10px;
   height: 10px;

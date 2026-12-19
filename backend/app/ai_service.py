@@ -6,6 +6,7 @@ back safely to a deterministic rule-based parser so the core demo scenario
 ("I need an auto to go to the hospital.") always works reliably.
 """
 
+from datetime import date, timedelta
 import json
 import re
 from typing import Any
@@ -17,12 +18,16 @@ from .models import (
     AnalyzeRequestInput,
     AnalyzeRequestResult,
     Appointment,
+    AppointmentCreate,
     AssistantChatInput,
     AssistantChatResult,
     AuthorisedPerson,
+    CheckInCreate,
     MedicalHistory,
+    MedicationLogCreate,
     MedicationWithStatus,
     UrgencyLevel,
+    VoiceActionResult,
 )
 
 BOOKING_DISCLAIMER = (
@@ -560,27 +565,308 @@ def _fallback_assistant_chat(
     )
 
 
+_VOICE_TOOL_DECLARATIONS = [
+    {
+        "name": "log_medication_taken",
+        "description": (
+            "Mark one of the patient's prescribed medications as taken or skipped for today "
+            "when the user says they took/had/finished a medicine (e.g. 'I took my BP tablet', "
+            "'मैंने बीपी की दवाई ले ली'). Match medication_name to the verified medication list."
+        ),
+        "parameters": {
+            "type": "OBJECT",
+            "properties": {
+                "medication_name": {
+                    "type": "STRING",
+                    "description": "Name or purpose of the medication (e.g. 'Telmisartan', 'Metformin', 'BP', 'blood pressure', 'sugar', 'cholesterol', 'vitamin').",
+                },
+                "status": {
+                    "type": "STRING",
+                    "enum": ["taken", "skipped"],
+                    "description": "Whether the user took or skipped the dose.",
+                },
+            },
+            "required": ["medication_name"],
+        },
+    },
+    {
+        "name": "record_daily_checkin",
+        "description": (
+            "Record the older adult's daily wellness check-in when they say how they feel "
+            "(e.g. 'I am feeling fine', 'मैं ठीक हूँ', or 'please check on me', 'मुझे ठीक नहीं लग रहा')."
+        ),
+        "parameters": {
+            "type": "OBJECT",
+            "properties": {
+                "state": {
+                    "type": "STRING",
+                    "enum": ["fine", "need_check"],
+                    "description": "'fine' if feeling well, 'need_check' if wanting family to check in.",
+                },
+                "note": {
+                    "type": "STRING",
+                    "description": "Short note summarizing what the user said.",
+                },
+            },
+            "required": ["state"],
+        },
+    },
+    {
+        "name": "book_appointment",
+        "description": (
+            "Schedule a doctor appointment when the user explicitly asks to book/schedule/add an appointment "
+            "(e.g. 'Book Dr. Kulkarni tomorrow at 11 AM')."
+        ),
+        "parameters": {
+            "type": "OBJECT",
+            "properties": {
+                "doctor_name": {"type": "STRING", "description": "Doctor's name (default to patient's primary doctor if unspecified)."},
+                "appointment_date": {"type": "STRING", "description": "YYYY-MM-DD format."},
+                "appointment_time": {"type": "STRING", "description": "HH:MM 24-hour format (e.g. '11:00', '16:30')."},
+                "clinic_name": {"type": "STRING", "description": "Clinic or hospital name if mentioned."},
+                "details": {"type": "STRING", "description": "Reason for the visit if mentioned."},
+            },
+            "required": ["doctor_name", "appointment_date", "appointment_time"],
+        },
+    },
+    {
+        "name": "create_care_request",
+        "description": (
+            "Create and auto-assign a family/caregiver assistance task when the user asks for help "
+            "with transport, groceries, errands, or medicine pickup (e.g. 'I need an auto to City Hospital at 10 AM', 'order groceries')."
+        ),
+        "parameters": {
+            "type": "OBJECT",
+            "properties": {
+                "category": {
+                    "type": "STRING",
+                    "enum": ["Transport", "Medicines", "Groceries", "General Help"],
+                },
+                "title": {"type": "STRING", "description": "Short clear summary of the help needed."},
+                "destination": {"type": "STRING", "description": "Destination or 'Home'."},
+                "preferred_time": {"type": "STRING", "description": "When help is needed (e.g. 'Tomorrow 10:00 AM', 'Today evening')."},
+                "urgency": {"type": "STRING", "enum": ["Normal", "Important", "Urgent"]},
+            },
+            "required": ["category", "title"],
+        },
+    },
+    {
+        "name": "trigger_emergency_sos",
+        "description": (
+            "Immediately alert caregiver and family for urgent symptoms, falls, chest pain, severe dizziness, "
+            "or explicit requests for emergency help/SOS."
+        ),
+        "parameters": {
+            "type": "OBJECT",
+            "properties": {
+                "reason": {"type": "STRING", "description": "Brief summary of the emergency or symptom."},
+            },
+            "required": ["reason"],
+        },
+    },
+]
+
+
+def _match_medication(query: str, medications: list[MedicationWithStatus]) -> MedicationWithStatus | None:
+    q = (query or "").strip().lower()
+    if not q or not medications:
+        return None
+    # Direct name substring match
+    for m in medications:
+        if q in m.name.lower() or m.name.lower() in q:
+            return m
+    # Keyword / purpose / schedule match (e.g. "BP", "blood pressure", "sugar", "morning", "night", "vitamin")
+    alias_map = {
+        "bp": ("pressure", "bp", "telmisartan", "amlodipine"),
+        "sugar": ("sugar", "diabetes", "metformin", "glucose"),
+        "cholesterol": ("cholesterol", "atorvastatin", "lipid"),
+        "vitamin": ("vitamin", "calcium", "d3", "bone"),
+        "morning": ("morning", "breakfast"),
+        "night": ("night", "sleep", "evening"),
+    }
+    search_tokens = {q}
+    for _key, aliases in alias_map.items():
+        if any(a in q for a in aliases):
+            search_tokens.update(aliases)
+    for m in medications:
+        hay = f"{m.name} {m.purpose} {m.schedule_label} {m.dosage}".lower()
+        if any(tok in hay for tok in search_tokens):
+            return m
+    return None
+
+
+def _execute_voice_tool(
+    name: str,
+    args: dict[str, Any],
+    data_store: Any,
+    patient_id: str,
+    patient_name: str,
+    medical: MedicalHistory | None,
+    medications: list[MedicationWithStatus],
+    lang: str,
+) -> tuple[dict[str, Any], VoiceActionResult | None, bool, str | None, str | None]:
+    if name == "log_medication_taken":
+        med_query = str(args.get("medication_name") or "")
+        status = "skipped" if args.get("status") == "skipped" else "taken"
+        med = _match_medication(med_query, medications)
+        if not med:
+            return (
+                {"ok": False, "error": f"No prescribed medication matched '{med_query}'."},
+                None,
+                False,
+                None,
+                "medications",
+            )
+        log = data_store.log_medication(
+            med.id,
+            MedicationLogCreate(
+                status=status,  # type: ignore[arg-type]
+                confirmed_by=f"{patient_name} (Voice AI)",
+                note=f"Marked {status} by voice command.",
+            ),
+        )
+        if not log:
+            return ({"ok": False, "error": "Could not log medication."}, None, False, None, "medications")
+        return (
+            {"ok": True, "medication": med.name, "dosage": med.dosage, "status": status},
+            VoiceActionResult(
+                action_type="log_medication",
+                label="Medicine Logged" if status == "taken" else "Medicine Updated",
+                summary=f"{med.name} ({med.dosage}) marked as {status}.",
+            ),
+            False,
+            None,
+            "medications",
+        )
+
+    if name == "record_daily_checkin":
+        state = "need_check" if args.get("state") == "need_check" else "fine"
+        note = str(args.get("note") or ("Feeling fine (via Voice AI)." if state == "fine" else "Requested check-in (via Voice AI)."))
+        chk = data_store.create_check_in(
+            CheckInCreate(patient_id=patient_id, state=state, note=note[:240])  # type: ignore[arg-type]
+        )
+        return (
+            {"ok": True, "check_in_id": chk.id, "state": state},
+            VoiceActionResult(
+                action_type="check_in",
+                label="Check-In Saved",
+                summary="Feeling fine — family notified." if state == "fine" else "Requested a family check-in.",
+            ),
+            False,
+            None,
+            "home",
+        )
+
+    if name == "book_appointment":
+        doctor_name = str(args.get("doctor_name") or (medical.primary_doctor if medical else "Doctor")).strip()
+        appt_date = str(args.get("appointment_date") or (date.today() + timedelta(days=1)).isoformat()).strip()
+        appt_time = str(args.get("appointment_time") or "10:30").strip()
+        clinic_name = str(args.get("clinic_name") or (medical.clinic_name if medical else "")).strip()
+        details = str(args.get("details") or "Scheduled via Care Circle Voice Assistant.").strip()
+        appt = data_store.create_appointment(
+            AppointmentCreate(
+                patient_id=patient_id,
+                doctor_name=doctor_name[:100],
+                clinic_name=clinic_name[:120],
+                appointment_date=appt_date[:20],
+                appointment_time=appt_time[:10],
+                details=details[:240],
+            )
+        )
+        return (
+            {"ok": True, "appointment_id": appt.id, "doctor": appt.doctor_name, "date": appt.appointment_date, "time": appt.appointment_time},
+            VoiceActionResult(
+                action_type="book_appointment",
+                label="Appointment Booked",
+                summary=f"{appt.doctor_name} on {appt.appointment_date} at {appt.appointment_time}.",
+            ),
+            False,
+            None,
+            "appointments",
+        )
+
+    if name == "create_care_request":
+        from .automation import create_and_assign_care_task
+
+        category = str(args.get("category") or "General Help")
+        title = str(args.get("title") or "Assistance requested via Voice AI")[:180]
+        destination = str(args.get("destination") or "Home")[:100]
+        preferred_time = str(args.get("preferred_time") or "As soon as possible")[:60]
+        urgency = str(args.get("urgency") or "Normal")
+        if urgency not in ("Normal", "Important", "Urgent"):
+            urgency = "Normal"
+        req = create_and_assign_care_task(
+            data_store=data_store,
+            patient_id=patient_id,
+            category=category,
+            title=title,
+            details=f"Requested by {patient_name} via Voice Assistant: {title}",
+            destination=destination if len(destination) >= 2 else "Home",
+            preferred_time=preferred_time if len(preferred_time) >= 2 else "As soon as possible",
+            urgency=urgency,
+        )
+        return (
+            {"ok": True, "request_id": req.id, "assigned_to": req.assigned_to, "status": req.status},
+            VoiceActionResult(
+                action_type="create_request",
+                label="Request Sent",
+                summary=f"{title} — assigned to {req.assigned_to}.",
+            ),
+            False,
+            None,
+            "home",
+        )
+
+    if name == "trigger_emergency_sos":
+        reason = str(args.get("reason") or "Emergency SOS requested via Voice Assistant.")
+        esc_msg = _trigger_caregiver_escalation(data_store, patient_id, patient_name, reason, lang)
+        return (
+            {"ok": True, "escalated": True, "message": esc_msg},
+            VoiceActionResult(
+                action_type="emergency_sos",
+                label="Emergency SOS Sent",
+                summary=esc_msg,
+            ),
+            True,
+            esc_msg,
+            "home",
+        )
+
+    return ({"ok": False, "error": f"Unknown tool: {name}"}, None, False, None, None)
+
+
 async def chat_with_assistant(
     payload: AssistantChatInput,
     data_store: Any,
 ) -> AssistantChatResult:
-    """Grounded conversational AI Care Assistant with medical safety & caregiver escalation."""
+    """Grounded voice-first AI Care Assistant with Gemini function-calling automation."""
     lang = _detect_language(payload.message, payload.language)
     medical = data_store.get_medical_history(payload.patient_id)
     medications = data_store.list_medications(patient_id=payload.patient_id)
     appointments = data_store.list_appointments(patient_id=payload.patient_id)
     authorised_people = data_store.list_authorised_people()
+    patient_name = medical.patient_name if medical else "Asha Mehta"
 
     escalated = False
     escalation_msg: str | None = None
+    actions_taken: list[VoiceActionResult] = []
+    suggested_tab: str | None = None
+
     if _has_urgent_symptom(payload.message):
         escalated = True
         escalation_msg = _trigger_caregiver_escalation(
             data_store,
             payload.patient_id,
-            medical.patient_name if medical else "Asha Mehta",
+            patient_name,
             payload.message,
             lang,
+        )
+        actions_taken.append(
+            VoiceActionResult(
+                action_type="emergency_sos",
+                label="Emergency SOS Sent",
+                summary=escalation_msg,
+            )
         )
 
     provider = config.AI_PROVIDER
@@ -588,23 +874,34 @@ async def chat_with_assistant(
     try_openai = provider in ("auto", "openai") and bool(config.OPENAI_API_KEY)
 
     if provider == "fallback" or (not try_gemini and not try_openai):
-        return _fallback_assistant_chat(
+        res = _fallback_assistant_chat(
             payload, lang, medical, medications, appointments, authorised_people, escalated, escalation_msg
         )
+        res.actions_taken = actions_taken
+        return res
 
     context_block = _build_patient_context(medical, medications, appointments, authorised_people)
-    target_lang_label = "Hindi (Devanagari script, warm respectful 'आप')" if lang == "hi-IN" else "clear, simple English"
+    target_lang_label = (
+        "Hindi (Devanagari script, warm respectful 'आप')" if lang == "hi-IN" else "clear, warm, simple English"
+    )
+    today_iso = date.today().isoformat()
+    tomorrow_iso = (date.today() + timedelta(days=1)).isoformat()
+
     chat_system = (
-        "You are Care Circle, a warm, nurse-like routine care assistant for an older adult.\n"
-        f"Respond in {target_lang_label}.\n"
+        "You are Care Circle, a warm, caring voice-first assistant for a senior citizen.\n"
+        f"Today's date is {today_iso}. Tomorrow is {tomorrow_iso}.\n"
+        f"Always reply in {target_lang_label}, concisely (1–3 short warm sentences ideal for reading aloud).\n"
+        "AUTOMATION RULES:\n"
+        "1. When the user says they took/had/finished a medicine, call `log_medication_taken`.\n"
+        "2. When the user says how they are feeling today ('I am fine', 'check on me'), call `record_daily_checkin`.\n"
+        "3. When the user asks to book/schedule an appointment, call `book_appointment`.\n"
+        "4. When the user asks for help (ride/auto, groceries, medicine pickup, errands), call `create_care_request`.\n"
+        "5. If the user asks for emergency help/SOS or reports severe symptoms, call `trigger_emergency_sos` (unless escalation was already triggered below).\n"
         "STRICT SAFETY RULES:\n"
-        "1. Answer ONLY using the verified patient records below. NEVER invent medical history, dosages, or diagnoses.\n"
-        "2. NEVER prescribe or modify medications.\n"
-        "3. If information is missing from the records, clearly say it is not recorded.\n"
-        "4. If the user reports concerning symptoms (dizziness, chest pain, breathlessness, falls), "
-        "urge immediate medical attention / contacting their doctor or 112/108.\n"
+        "- Answer ONLY using the verified patient records below. NEVER invent dosages, prescriptions, or diagnoses.\n"
+        "- Do NOT add/change prescribed medications yourself; only the family/caregiver manages prescriptions.\n"
         f"\nVERIFIED PATIENT RECORDS:\n{context_block}\n"
-        f"\nCaregiver escalation already triggered: {escalated}."
+        f"\nUrgent caregiver escalation already triggered: {escalated}."
     )
 
     reply_text: str | None = None
@@ -613,17 +910,69 @@ async def chat_with_assistant(
     if try_gemini:
         try:
             url = f"https://generativelanguage.googleapis.com/v1beta/models/{config.GEMINI_MODEL}:generateContent"
-            history_text = "\n".join(f"{h.role}: {h.content}" for h in payload.history[-6:])
-            prompt = f"{chat_system}\n\nRecent conversation:\n{history_text}\n\nUser: {payload.message}"
-            async with httpx.AsyncClient(timeout=15.0) as client:
-                resp = await client.post(
-                    url,
-                    params={"key": config.GEMINI_API_KEY},
-                    json={"contents": [{"parts": [{"text": prompt}]}], "generationConfig": {"temperature": 0.2}},
-                )
+            headers = {"x-goog-api-key": config.GEMINI_API_KEY, "Content-Type": "application/json"}
+            contents: list[dict[str, Any]] = []
+            for h in payload.history[-6:]:
+                contents.append({
+                    "role": "model" if h.role == "assistant" else "user",
+                    "parts": [{"text": h.content}],
+                })
+            contents.append({"role": "user", "parts": [{"text": payload.message}]})
+
+            body: dict[str, Any] = {
+                "systemInstruction": {"parts": [{"text": chat_system}]},
+                "contents": contents,
+                "tools": [{"functionDeclarations": _VOICE_TOOL_DECLARATIONS}],
+                "generationConfig": {"temperature": 0.2},
+            }
+
+            async with httpx.AsyncClient(timeout=20.0) as client:
+                resp = await client.post(url, headers=headers, json=body)
                 resp.raise_for_status()
-                reply_text = resp.json()["candidates"][0]["content"]["parts"][0]["text"].strip()
-                source_used = "gemini"
+                cand_content = resp.json()["candidates"][0]["content"]
+                parts = cand_content.get("parts") or []
+                fn_calls = [p["functionCall"] for p in parts if "functionCall" in p]
+
+                if fn_calls:
+                    contents.append(cand_content)
+                    fn_response_parts: list[dict[str, Any]] = []
+                    for fc in fn_calls:
+                        fname = fc.get("name", "")
+                        fargs = fc.get("args") or {}
+                        if fname == "trigger_emergency_sos" and escalated:
+                            tool_out = {"ok": True, "already_escalated": True, "message": escalation_msg}
+                        else:
+                            tool_out, action_item, did_esc, esc_txt, tab_hint = _execute_voice_tool(
+                                fname, fargs, data_store, payload.patient_id, patient_name, medical, medications, lang
+                            )
+                            if action_item:
+                                actions_taken.append(action_item)
+                            if did_esc:
+                                escalated = True
+                                escalation_msg = esc_txt
+                            if tab_hint and not suggested_tab:
+                                suggested_tab = tab_hint
+                        fn_response_parts.append({
+                            "functionResponse": {"name": fname, "response": tool_out}
+                        })
+                    contents.append({"role": "user", "parts": fn_response_parts})
+                    follow = await client.post(
+                        url,
+                        headers=headers,
+                        json={
+                            "systemInstruction": {"parts": [{"text": chat_system}]},
+                            "contents": contents,
+                            "generationConfig": {"temperature": 0.2},
+                        },
+                    )
+                    follow.raise_for_status()
+                    follow_parts = follow.json()["candidates"][0]["content"].get("parts") or []
+                    reply_text = " ".join(p.get("text", "") for p in follow_parts if p.get("text")).strip()
+                else:
+                    reply_text = " ".join(p.get("text", "") for p in parts if p.get("text")).strip()
+
+                if reply_text:
+                    source_used = "gemini"
         except Exception:
             reply_text = None
 
@@ -646,9 +995,11 @@ async def chat_with_assistant(
             reply_text = None
 
     if not reply_text:
-        return _fallback_assistant_chat(
+        res = _fallback_assistant_chat(
             payload, lang, medical, medications, appointments, authorised_people, escalated, escalation_msg
         )
+        res.actions_taken = actions_taken
+        return res
 
     safety_note = ASSISTANT_SAFETY_NOTE_HI if lang == "hi-IN" else ASSISTANT_SAFETY_NOTE_EN
     return AssistantChatResult(
@@ -657,6 +1008,7 @@ async def chat_with_assistant(
         source=source_used,  # type: ignore[arg-type]
         escalated=escalated,
         escalation_message=escalation_msg,
-        suggested_tab=None,
+        suggested_tab=suggested_tab,  # type: ignore[arg-type]
         safety_note=safety_note,
+        actions_taken=actions_taken,
     )

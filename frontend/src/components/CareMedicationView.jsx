@@ -170,13 +170,19 @@ export default function CareMedicationView({
             </p>
           </div>
           <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
-            <button type="button" className="cc-btn cc-btn-outline cc-btn-sm" onClick={handleCheckMissed}>
+            <button
+              type="button"
+              className="cc-btn cc-btn-outline cc-btn-sm cc-btn-pill"
+              style={{ whiteSpace: "nowrap" }}
+              onClick={handleCheckMissed}
+            >
               <IconBell size={15} />
               <span>Check Missed</span>
             </button>
             <button
               type="button"
-              className="cc-btn cc-btn-secondary cc-btn-sm"
+              className="cc-btn cc-btn-secondary cc-btn-sm cc-btn-pill"
+              style={{ whiteSpace: "nowrap" }}
               onClick={() => setShowPharmacy((v) => !v)}
             >
               <IconStore size={15} />
@@ -185,7 +191,8 @@ export default function CareMedicationView({
             {canManage && (
               <button
                 type="button"
-                className="cc-btn cc-btn-primary cc-btn-sm"
+                className="cc-btn cc-btn-primary cc-btn-sm cc-btn-pill"
+                style={{ whiteSpace: "nowrap" }}
                 onClick={() => setShowAddForm((v) => !v)}
               >
                 <IconPlus size={15} />
@@ -332,7 +339,7 @@ export default function CareMedicationView({
                   style={{ padding: 16 }}
                 >
                   <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 12, flexWrap: "wrap" }}>
-                    <div style={{ minWidth: 0, flex: 1 }}>
+                    <div style={{ minWidth: 0, flex: "1 1 220px" }}>
                       <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
                         <p style={{ margin: 0, fontWeight: 700, fontSize: "1.08rem" }}>
                           {med.name}
@@ -424,22 +431,27 @@ export default function CareMedicationView({
           </p>
         ) : (
           <div>
-            {medicationLogs.slice(0, 10).map((log) => (
+            {medicationLogs.slice(0, 10).map((log) => {
+              const confirmedLabel = log.confirmed_by ? `Confirmed by ${log.confirmed_by}` : "";
+              const showNote =
+                log.note && log.note.trim().toLowerCase() !== confirmedLabel.trim().toLowerCase();
+              return (
               <div key={log.id} className="cc-list-row">
                 <div>
                   <p style={{ margin: 0, fontWeight: 600 }}>
                     {log.medication_name || "Medication"} — {log.status}
                   </p>
                   <p style={{ margin: "2px 0 0", fontSize: "0.84rem", color: "var(--ink-secondary)" }}>
-                    {log.confirmed_by ? `Confirmed by ${log.confirmed_by}` : ""}
-                    {log.note ? ` · ${log.note}` : ""}
+                    {confirmedLabel}
+                    {showNote ? `${confirmedLabel ? " · " : ""}${log.note}` : ""}
                   </p>
                 </div>
                 <span style={{ fontSize: "0.8rem", color: "var(--ink-muted)", whiteSpace: "nowrap" }}>
                   {formatRelativeTime(log.logged_at || log.created_at)}
                 </span>
               </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </section>
