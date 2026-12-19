@@ -6,6 +6,7 @@ import CaregiverDashboardView from "./components/CaregiverDashboardView";
 import CareMedicationView from "./components/CareMedicationView";
 import AppointmentsView from "./components/AppointmentsView";
 import TalkToCareCircleView from "./components/TalkToCareCircleView";
+import VoiceAssistantSheet from "./components/VoiceAssistantSheet";
 import SearchView from "./components/SearchView";
 import ProfileView from "./components/ProfileView";
 import EmergencyView from "./components/EmergencyView";
@@ -177,6 +178,7 @@ export default function App() {
   const [sosBusy, setSosBusy] = useState(false);
   const [sosResult, setSosResult] = useState(null);
   const [sosError, setSosError] = useState("");
+  const [voiceSheetOpen, setVoiceSheetOpen] = useState(false);
   const syncInFlightRef = useRef(null);
   const lastAutoCheckRef = useRef(0);
   const userRef = useRef(user);
@@ -599,12 +601,20 @@ export default function App() {
   ];
 
   function handleTabChange(nextTab) {
+    if (nextTab === "voice") {
+      setVoiceSheetOpen(true);
+      return;
+    }
     setSubView(null);
     setActiveTab(nextTab);
   }
 
   function handleNavigateView(target) {
-    if (["home", "health", "voice", "search", "profile"].includes(target)) {
+    if (target === "voice") {
+      setVoiceSheetOpen(true);
+      return;
+    }
+    if (["home", "health", "search", "profile"].includes(target)) {
       setSubView(null);
       setActiveTab(target);
       return;
@@ -818,6 +828,15 @@ export default function App() {
           onLogout={handleLogout}
         />
       )}
+
+      {/* Google-Voice-Style Floating Instant-Listen Sheet */}
+      <VoiceAssistantSheet
+        open={voiceSheetOpen}
+        onClose={() => setVoiceSheetOpen(false)}
+        onSendAssistantChat={handleSendAssistantChat}
+        onNavigate={handleNavigateView}
+        onOpenEmergency={() => setSubView("emergency")}
+      />
     </AppShell>
   );
 }
