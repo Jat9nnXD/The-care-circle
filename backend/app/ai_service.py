@@ -1012,3 +1012,49 @@ async def chat_with_assistant(
         safety_note=safety_note,
         actions_taken=actions_taken,
     )
+
+
+async def transcribe_audio_with_gemini(
+    audio_base64: str,
+    mime_type: str = "audio/webm",
+    language: str = "auto",
+) -> str:
+    """Transcribe raw microphone audio via Gemini multimodal input."""
+    if not config.GEMINI_API_KEY:
+        raise RuntimeError("GEMINI_API_KEY is not configured for audio transcription.")
+
+    clean_mime = (mime_type or "audio/webm").split(";")[0].strip().lower()
+    if clean_mime not in ("audio/webm", "audio/mp4", "audio/mpeg", "audio/wav", "audio/ogg", "audio/aac"):
+        clean_mime = "audio/webm"
+
+    lang_hint = (
+        "Hindi (Devanagari script)"
+        if language == "hi-IN"
+        else "English"
+        if language == "en-IN"
+        else "English or Hindi (whichever is spoken)"
+    )
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/{config.GEMINI_MODEL}:generateContent"
+    headers = {"x-goog-api-key": config.GEMINI_API_KEY, "Content-Type": "application/json"}
+    body = {
+        "contents": [
+            {
+                "parts": [
+                    {
+                        "text": (
+                            f"Transcribe this short voice command verbatim in {lang_hint}. "
+                            "Return ONLY the spoken words with no quotes, labels, or commentary. "
+                            "If no speech is audible, return an empty string."
+                        )
+                    },
+                    {"inline_data": {"mime_type": clean_mime, "data": audio_base64}},
+                ]
+            }
+        ],
+        "generationConfig": {"temperature": 0.0},
+    }
+    async with httpx.AsyncClient(timeout=25.0) as client:
+        resp = await client.post(url, headers=headers, json=body)
+        resp.raise_for_status()
+        parts = resp.json()["candidates"][0]["content"].get("parts") or []
+        return " ".join(p.get("text", "") for p in parts if p.get("text")).strip()

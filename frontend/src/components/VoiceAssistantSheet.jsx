@@ -30,35 +30,76 @@ function speakText(text, lang) {
   }
 }
 
+function blobToBase64(blob) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onloadend = () => {
+      const result = String(reader.result || "");
+      const idx = result.indexOf(",");
+      resolve(idx >= 0 ? result.slice(idx + 1) : result);
+    };
+    reader.onerror = () => reject(new Error("Could not read recorded audio."));
+    reader.readAsDataURL(blob);
+  });
+}
+
 export default function VoiceAssistantSheet({
   open,
   onClose,
   onSendAssistantChat,
+  onSendAssistantVoice,
   onNavigate,
   onOpenEmergency,
 }) {
   const [language, setLanguage] = useState("en-IN");
-  const [phase, setPhase] = useState("idle"); // "idle" | "listening" | "thinking" | "result" | "error"
+  const [phase, setPhase] = useState("idle"); // "idle" | "listening" | "recording" | "thinking" | "result" | "error"
   const [transcript, setTranscript] = useState("");
   const [reply, setReply] = useState(null);
   const [errorMsg, setErrorMsg] = useState("");
   const [typedText, setTypedText] = useState("");
 
   const recognitionRef = useRef(null);
+  const mediaRecorderRef = useRef(null);
+  const mediaStreamRef = useRef(null);
+  const audioChunksRef = useRef([]);
+  const recordTimerRef = useRef(null);
   const submitRef = useRef(null);
+  const preferRecorderRef = useRef(false);
+
   const SpeechRecognition =
     typeof window !== "undefined"
       ? window.SpeechRecognition || window.webkitSpeechRecognition
       : null;
 
-  const stopListening = useCallback(() => {
+  const stopStreamTracks = useCallback(() => {
+    if (recordTimerRef.current) {
+      clearTimeout(recordTimerRef.current);
+      recordTimerRef.current = null;
+    }
+    try {
+      mediaStreamRef.current?.getTracks().forEach((t) => t.stop());
+    } catch {
+      // Ignore
+    }
+    mediaStreamRef.current = null;
+  }, []);
+
+  const stopAllCapture = useCallback(() => {
     try {
       recognitionRef.current?.stop();
     } catch {
-      // Ignore already stopped
+      // Ignore
     }
     recognitionRef.current = null;
-  }, []);
+    try {
+      if (mediaRecorderRef.current && mediaRecorderRef.current.state !== "inactive") {
+        mediaRecorderRef.current.stop();
+      }
+    } catch {
+      // Ignore
+    }
+    stopStreamTracks();
+  }, [stopStreamTracks]);
 
   const submitCommand = useCallback(
     async (rawText, overrideLang) => {
@@ -66,7 +107,7 @@ export default function VoiceAssistantSheet({
       if (!cleaned) return;
       const activeLang = overrideLang || language;
 
-      stopListening();
+      stopAllCapture();
       setTranscript(cleaned);
       setPhase("thinking");
       setErrorMsg("");
@@ -89,33 +130,125 @@ export default function VoiceAssistantSheet({
         setPhase("error");
       }
     },
-    [language, onSendAssistantChat, stopListening]
+    [language, onSendAssistantChat, stopAllCapture]
   );
 
   useEffect(() => {
     submitRef.current = submitCommand;
   }, [submitCommand]);
 
-  const startListening = useCallback(
-    (langOverride) => {
-      if (!SpeechRecognition) {
-        setPhase("idle");
-        setErrorMsg("Live mic isn't supported in this browser. Tap a quick command or type below.");
+  const startMediaRecorderFallback = useCallback(
+    async (langOverride) => {
+      const activeLang = langOverride || language;
+      if (
+        typeof navigator === "undefined" ||
+        !navigator.mediaDevices ||
+        !navigator.mediaDevices.getUserMedia ||
+        typeof MediaRecorder === "undefined" ||
+        !onSendAssistantVoice
+      ) {
+        setErrorMsg("Microphone isn't available here. Tap a quick command or type below.");
+        setPhase("error");
         return;
       }
 
-      stopListening();
+      try {
+        setErrorMsg("");
+        setReply(null);
+        setTranscript("");
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        mediaStreamRef.current = stream;
+        const mimeType = MediaRecorder.isTypeSupported("audio/webm")
+          ? "audio/webm"
+          : MediaRecorder.isTypeSupported("audio/mp4")
+            ? "audio/mp4"
+            : "";
+        const recorder = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream);
+        audioChunksRef.current = [];
+        mediaRecorderRef.current = recorder;
+
+        recorder.ondataavailable = (ev) => {
+          if (ev.data && ev.data.size > 0) {
+            audioChunksRef.current.push(ev.data);
+          }
+        };
+
+        recorder.onstop = async () => {
+          const chunks = audioChunksRef.current;
+          audioChunksRef.current = [];
+          mediaRecorderRef.current = null;
+          stopStreamTracks();
+          if (!chunks.length) {
+            setPhase("idle");
+            return;
+          }
+          const blob = new Blob(chunks, { type: recorder.mimeType || "audio/webm" });
+          if (blob.size < 400) {
+            setErrorMsg("Recording was too short. Tap the mic and speak clearly.");
+            setPhase("error");
+            return;
+          }
+          setPhase("thinking");
+          try {
+            const audioBase64 = await blobToBase64(blob);
+            const res = await onSendAssistantVoice({
+              audio_base64: audioBase64,
+              mime_type: blob.type || "audio/webm",
+              language: activeLang,
+            });
+            if (res?.transcript) setTranscript(res.transcript);
+            setReply(res);
+            setPhase("result");
+            if (res?.reply) speakText(res.reply, res.language_used || activeLang);
+          } catch (err) {
+            setErrorMsg(err?.message || "Could not process voice recording. Please try again.");
+            setPhase("error");
+          }
+        };
+
+        recorder.start();
+        setPhase("recording");
+        // Auto-stop after 7 seconds so seniors don't have to remember to stop
+        recordTimerRef.current = setTimeout(() => {
+          if (mediaRecorderRef.current && mediaRecorderRef.current.state === "recording") {
+            mediaRecorderRef.current.stop();
+          }
+        }, 7000);
+      } catch (err) {
+        stopStreamTracks();
+        if (err?.name === "NotAllowedError" || err?.name === "PermissionDeniedError") {
+          setErrorMsg("Microphone permission is blocked. Allow mic access in your browser or type below.");
+        } else {
+          setErrorMsg("No microphone detected. Tap a quick command or type below.");
+        }
+        setPhase("error");
+      }
+    },
+    [language, onSendAssistantVoice, stopStreamTracks]
+  );
+
+  const startListening = useCallback(
+    (langOverride) => {
+      const activeLang = langOverride || language;
+      stopAllCapture();
       setErrorMsg("");
       setReply(null);
       setTranscript("");
 
+      // If Web Speech failed earlier (e.g. embedded webview / Firefox), go straight to Gemini MediaRecorder!
+      if (!SpeechRecognition || preferRecorderRef.current) {
+        startMediaRecorderFallback(activeLang);
+        return;
+      }
+
       const recognition = new SpeechRecognition();
-      recognition.lang = langOverride || language;
+      recognition.lang = activeLang;
       recognition.interimResults = true;
       recognition.continuous = false;
       recognition.maxAlternatives = 1;
 
       let latestFinal = "";
+      let switchedToFallback = false;
 
       recognition.onstart = () => setPhase("listening");
 
@@ -132,26 +265,36 @@ export default function VoiceAssistantSheet({
         }
         const combined = (finalText || interim).trim();
         if (combined) setTranscript(combined);
-        if (finalText.trim()) {
-          latestFinal = finalText.trim();
-        }
+        if (finalText.trim()) latestFinal = finalText.trim();
       };
 
       recognition.onerror = (event) => {
-        if (event?.error === "no-speech") {
-          setErrorMsg("Didn't catch that. Tap the mic to try again.");
-        } else if (event?.error === "not-allowed") {
+        const code = event?.error || "";
+        // Automatically switch to Gemini native audio recording when browser Speech API isn't supported!
+        if (code === "network" || code === "service-not-allowed" || code === "language-not-supported") {
+          switchedToFallback = true;
+          preferRecorderRef.current = true;
+          recognitionRef.current = null;
+          startMediaRecorderFallback(activeLang);
+          return;
+        }
+        if (code === "no-speech") {
+          setErrorMsg("Didn't hear anything. Tap the mic and speak clearly.");
+        } else if (code === "not-allowed") {
           setErrorMsg("Microphone permission is blocked. Allow mic access or type below.");
+        } else if (code === "audio-capture") {
+          setErrorMsg("No microphone found. Tap a quick command or type below.");
         } else {
-          setErrorMsg("Could not hear clearly. Tap the mic to try again.");
+          setErrorMsg(`Voice error (${code || "unknown"}). Tap the mic to try again or type below.`);
         }
         setPhase("error");
       };
 
       recognition.onend = () => {
+        if (switchedToFallback) return;
         recognitionRef.current = null;
         if (latestFinal) {
-          submitRef.current?.(latestFinal, langOverride || language);
+          submitRef.current?.(latestFinal, activeLang);
         } else {
           setPhase((prev) => (prev === "listening" ? "idle" : prev));
         }
@@ -161,17 +304,17 @@ export default function VoiceAssistantSheet({
       try {
         recognition.start();
       } catch {
-        setErrorMsg("Microphone could not start. Tap the mic or type below.");
-        setPhase("error");
+        preferRecorderRef.current = true;
+        startMediaRecorderFallback(activeLang);
       }
     },
-    [SpeechRecognition, language, stopListening]
+    [SpeechRecognition, language, startMediaRecorderFallback, stopAllCapture]
   );
 
   // Auto-start listening immediately when sheet opens (like Google Voice!)
   useEffect(() => {
     if (!open) {
-      stopListening();
+      stopAllCapture();
       if (typeof window !== "undefined" && "speechSynthesis" in window) {
         window.speechSynthesis.cancel();
       }
@@ -190,12 +333,14 @@ export default function VoiceAssistantSheet({
     return () => {
       clearTimeout(timer);
       window.removeEventListener("keydown", onKeyDown);
-      stopListening();
+      stopAllCapture();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
   if (!open) return null;
+
+  const isActiveMic = phase === "listening" || phase === "recording";
 
   return createPortal(
     <div
@@ -249,14 +394,16 @@ export default function VoiceAssistantSheet({
 
         {/* Center Google-Voice Style Pulsing Mic Orb */}
         <div style={{ textAlign: "center", padding: "12px 0 8px" }}>
-          <div className={`cc-voice-orb-wrap ${phase === "listening" ? "listening" : ""}`}>
+          <div className={`cc-voice-orb-wrap ${isActiveMic ? "listening" : ""}`}>
             <button
               type="button"
-              className={`cc-voice-orb ${phase === "listening" ? "listening" : ""}`}
-              aria-label={phase === "listening" ? "Stop listening" : "Start listening"}
+              className={`cc-voice-orb ${isActiveMic ? "listening" : ""}`}
+              aria-label={isActiveMic ? "Stop and send" : "Start listening"}
               onClick={() => {
-                if (phase === "listening") {
-                  stopListening();
+                if (phase === "recording" && mediaRecorderRef.current) {
+                  mediaRecorderRef.current.stop();
+                } else if (phase === "listening") {
+                  recognitionRef.current?.stop();
                   if (transcript.trim()) submitCommand(transcript);
                 } else {
                   startListening();
@@ -275,19 +422,23 @@ export default function VoiceAssistantSheet({
               color: "var(--ink-primary)",
             }}
           >
-            {phase === "listening"
+            {phase === "recording"
               ? language === "hi-IN"
-                ? "सुन रही हूँ..."
-                : "Listening..."
-              : phase === "thinking"
+                ? "रिकॉर्ड हो रहा है... बोल कर टैप करें"
+                : "Recording... tap mic when done"
+              : phase === "listening"
                 ? language === "hi-IN"
-                  ? "समझ रही हूँ..."
-                  : "Thinking..."
-                : phase === "result"
-                  ? "Done"
-                  : language === "hi-IN"
-                    ? "बोलने के लिए टैप करें"
-                    : "Tap the mic to speak"}
+                  ? "सुन रही हूँ..."
+                  : "Listening..."
+                : phase === "thinking"
+                  ? language === "hi-IN"
+                    ? "समझ रही हूँ..."
+                    : "Thinking..."
+                  : phase === "result"
+                    ? "Done"
+                    : language === "hi-IN"
+                      ? "बोलने के लिए टैप करें"
+                      : "Tap the mic to speak"}
           </p>
 
           {transcript && (

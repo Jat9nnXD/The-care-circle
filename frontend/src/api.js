@@ -289,6 +289,13 @@ export function sendAssistantChat(payload) {
   });
 }
 
+export function sendAssistantVoice(payload) {
+  return requestJson("/api/assistant/voice", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
 /* ---------- Autonomous AI Coordination & SOS ---------- */
 export function runAutomationChecks(patientId = "older_adult") {
   return requestJson(`/api/automation/run-checks?patient_id=${encodeURIComponent(patientId)}`, {

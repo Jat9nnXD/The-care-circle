@@ -17,7 +17,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from . import config, olostep_service
-from .ai_service import analyze_request, chat_with_assistant
+from .ai_service import analyze_request, chat_with_assistant, transcribe_audio_with_gemini
 from .automation import create_and_assign_care_task, run_autonomous_coordination
 from .escalation import escalate_single_request, run_auto_escalation_check
 from .models import (
@@ -29,6 +29,7 @@ from .models import (
     AssignCaregiverInput,
     AssistantChatInput,
     AssistantChatResult,
+    AssistantVoiceInput,
     AuthorisedPerson,
     AuthorisedPersonCreate,
     AuthSessionResult,
@@ -915,6 +916,47 @@ async def assistant_chat(
     if not store.has_profile(payload.patient_id):
         raise HTTPException(status_code=404, detail="Patient profile not found.")
     return await chat_with_assistant(payload, store)
+
+
+@app.post(
+    "/api/assistant/voice",
+    response_model=AssistantChatResult,
+    tags=["AI Assistant"],
+)
+async def assistant_voice(
+    payload: AssistantVoiceInput,
+    request: Request,
+    current_user: Profile = Depends(require_auth),
+) -> AssistantChatResult:
+    """Transcribe raw microphone audio via Gemini and run the Care Circle Voice Action Agent."""
+    _check_rate_limit(request)
+    _ensure_patient_access(current_user, payload.patient_id)
+    if not store.has_profile(payload.patient_id):
+        raise HTTPException(status_code=404, detail="Patient profile not found.")
+    try:
+        transcript = await transcribe_audio_with_gemini(
+            audio_base64=payload.audio_base64,
+            mime_type=payload.mime_type,
+            language=payload.language,
+        )
+    except Exception as exc:
+        raise HTTPException(
+            status_code=502,
+            detail=f"Could not process voice audio ({type(exc).__name__}). Please try again.",
+        ) from exc
+    if not transcript:
+        raise HTTPException(status_code=400, detail="No speech detected in the recording. Please try speaking again.")
+    result = await chat_with_assistant(
+        AssistantChatInput(
+            message=transcript,
+            patient_id=payload.patient_id,
+            language=payload.language,
+            history=[],
+        ),
+        store,
+    )
+    result.transcript = transcript
+    return result
 
 
 # -------------------- Autonomous AI Coordination & SOS --------------------

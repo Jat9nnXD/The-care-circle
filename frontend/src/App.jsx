@@ -51,6 +51,7 @@ import {
   runAutomationChecks,
   runEscalationCheck,
   sendAssistantChat,
+  sendAssistantVoice,
   setAuthToken,
   triggerEmergencySos,
   updateAppointment,
@@ -540,6 +541,15 @@ export default function App() {
     return result;
   }
 
+  async function handleSendAssistantVoice(payload) {
+    const result = await sendAssistantVoice({ ...payload, patient_id: activePatientId });
+    setApiOnline(true);
+    if (result?.escalated || (Array.isArray(result?.actions_taken) && result.actions_taken.length > 0)) {
+      await syncAll({ quiet: true });
+    }
+    return result;
+  }
+
   async function handleEnableBrowserNotifications() {
     if (typeof window === "undefined" || !("Notification" in window)) return;
     const perm = await window.Notification.requestPermission();
@@ -834,6 +844,7 @@ export default function App() {
         open={voiceSheetOpen}
         onClose={() => setVoiceSheetOpen(false)}
         onSendAssistantChat={handleSendAssistantChat}
+        onSendAssistantVoice={handleSendAssistantVoice}
         onNavigate={handleNavigateView}
         onOpenEmergency={() => setSubView("emergency")}
       />

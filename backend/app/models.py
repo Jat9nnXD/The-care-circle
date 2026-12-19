@@ -444,6 +444,13 @@ class VoiceActionResult(BaseModel):
     success: bool = True
 
 
+class AssistantVoiceInput(BaseModel):
+    audio_base64: str = Field(min_length=16, max_length=8_000_000)
+    mime_type: str = Field(default="audio/webm", max_length=80)
+    patient_id: str = Field(default="older_adult", max_length=40)
+    language: Literal["auto", "hi-IN", "en-IN"] = "auto"
+
+
 class AssistantChatResult(BaseModel):
     reply: str
     language_used: Literal["hi-IN", "en-IN"]
@@ -453,6 +460,7 @@ class AssistantChatResult(BaseModel):
     suggested_tab: Optional[Literal["home", "medications", "search", "appointments", "assistant"]] = None
     safety_note: str
     actions_taken: list[VoiceActionResult] = Field(default_factory=list)
+    transcript: Optional[str] = None
 
 
 # -------------------- Phone + OTP Authentication & Registration --------------------
