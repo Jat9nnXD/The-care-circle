@@ -497,6 +497,25 @@ class VerifyOtpInput(BaseModel):
     _strip_auth = field_validator("phone", "otp")(_clean_text)
 
 
+class LoginInput(BaseModel):
+    username: str = Field(min_length=2, max_length=60)
+    password: str = Field(min_length=4, max_length=128)
+
+    _strip_fields = field_validator("username")(_clean_text)
+
+
+class RegisterInput(BaseModel):
+    username: str = Field(min_length=3, max_length=60)
+    password: str = Field(min_length=6, max_length=128)
+    name: str = Field(min_length=2, max_length=80)
+    role: UserRole = "older_adult"
+    phone: str = Field(default="", max_length=25)
+    age: Optional[int] = Field(default=None, ge=18, le=120)
+    blood_group: Optional[str] = Field(default=None, max_length=10)
+
+    _strip_fields = field_validator("username", "name")(_clean_text)
+
+
 class AuthSessionResult(BaseModel):
     token: str
     user: Profile

@@ -45,7 +45,12 @@ async function requestJson(path, options = {}) {
       } catch {
         // Leave fallback message when body is not JSON.
       }
-      if (response.status === 401 && authToken && !path.startsWith("/api/auth/send-otp") && !path.startsWith("/api/auth/verify-otp")) {
+      if (
+        response.status === 401 &&
+        authToken &&
+        !path.startsWith("/api/auth/login") &&
+        !path.startsWith("/api/auth/register")
+      ) {
         onUnauthorizedHandler?.(detail);
       }
       const err = new Error(detail);
@@ -86,16 +91,16 @@ export function getApiBaseUrl() {
   return API_BASE;
 }
 
-/* ---------- Phone + OTP Auth ---------- */
-export function sendOtp(payload) {
-  return requestJson("/api/auth/send-otp", {
+/* ---------- User ID + Password Auth ---------- */
+export function loginUser(payload) {
+  return requestJson("/api/auth/login", {
     method: "POST",
     body: JSON.stringify(payload),
   });
 }
 
-export function verifyOtp(payload) {
-  return requestJson("/api/auth/verify-otp", {
+export function registerUser(payload) {
+  return requestJson("/api/auth/register", {
     method: "POST",
     body: JSON.stringify(payload),
   });

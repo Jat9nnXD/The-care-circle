@@ -2,32 +2,24 @@ import { useState } from "react";
 import {
   IconAlert,
   IconCareCross,
-  IconCheck,
   IconHeart,
   IconPeople,
-  IconPhone,
   IconShield,
   IconUser,
 } from "../components/Icons";
-import { sendOtp, verifyOtp } from "../api";
-
-const SEEDED_ACCOUNTS = [
-  { label: "Asha (Senior Citizen)", phone: "9820111223", role: "Senior Citizen" },
-  { label: "Rohan (Family)", phone: "9820144556", role: "Family Member" },
-  { label: "Priya (Caregiver)", phone: "9820177889", role: "Caregiver" },
-];
+import { loginUser, registerUser } from "../api";
 
 const ROLE_OPTIONS = [
   {
     id: "older_adult",
     title: "Senior Citizen",
-    desc: "Large text, simple daily check-ins, medicines & 1-tap SOS.",
+    desc: "Large text, voice commands, medicines & 1-tap SOS.",
     icon: IconHeart,
   },
   {
     id: "family",
     title: "Family Member",
-    desc: "Monitor daily routines, alerts, appointments & coordinate care.",
+    desc: "Monitor daily routines, alerts, appointments & connect with code.",
     icon: IconPeople,
   },
   {
@@ -40,79 +32,76 @@ const ROLE_OPTIONS = [
 
 export default function LoginPage({ onLogin }) {
   const [mode, setMode] = useState("login"); // "login" | "register"
-  const [step, setStep] = useState("phone"); // "phone" | "otp"
 
-  const [phone, setPhone] = useState("");
+  const [username, setUsername] = useState("");
+  const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
+
   const [name, setName] = useState("");
   const [role, setRole] = useState("older_adult");
+  const [phone, setPhone] = useState("");
   const [age, setAge] = useState("");
   const [bloodGroup, setBloodGroup] = useState("");
-  const [otp, setOtp] = useState("");
 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [otpInfo, setOtpInfo] = useState(null);
 
   function switchMode(nextMode) {
     setMode(nextMode);
-    setStep("phone");
-    setOtp("");
-    setOtpInfo(null);
     setError("");
+    setShowPassword(false);
   }
 
-  async function handleSendOtp(event) {
+  async function handleSubmit(event) {
     event.preventDefault();
-    const cleaned = phone.trim();
-    if (!cleaned || cleaned.replace(/\D/g, "").length < 7) {
-      setError("Please enter a valid phone number.");
+    const cleanUser = username.trim();
+    if (cleanUser.length < 2) {
+      setError("Please enter your User ID.");
       return;
     }
-    if (mode === "register" && name.trim().length < 2) {
-      setError("Please enter your full name to register.");
+    if (password.length < 4) {
+      setError("Please enter your password.");
       return;
     }
 
     setBusy(true);
     setError("");
     try {
-      const res = await sendOtp({ phone: cleaned, mode });
-      setOtpInfo(res);
-      setStep("otp");
-    } catch (err) {
-      setError(err?.message || "Could not send verification code. Please check your connection.");
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function handleVerifyOtp(event) {
-    event.preventDefault();
-    if (!otp.trim() || otp.trim().length < 4) {
-      setError("Please enter the 6-digit verification code.");
-      return;
-    }
-
-    setBusy(true);
-    setError("");
-    try {
-      const payload = {
-        phone: otpInfo?.phone || phone.trim(),
-        otp: otp.trim(),
-        mode,
-      };
-      if (mode === "register") {
-        payload.name = name.trim();
-        payload.role = role;
+      if (mode === "login") {
+        const session = await loginUser({ username: cleanUser, password });
+        onLogin(session);
+      } else {
+        if (name.trim().length < 2) {
+          setError("Please enter your full name.");
+          setBusy(false);
+          return;
+        }
+        if (password.length < 6) {
+          setError("Password must be at least 6 characters.");
+          setBusy(false);
+          return;
+        }
+        const payload = {
+          username: cleanUser,
+          password,
+          name: name.trim(),
+          role,
+          phone: phone.trim(),
+        };
         if (role === "older_adult") {
           if (age) payload.age = Number(age);
           if (bloodGroup.trim()) payload.blood_group = bloodGroup.trim();
         }
+        const session = await registerUser(payload);
+        onLogin(session);
       }
-      const session = await verifyOtp(payload);
-      onLogin(session);
     } catch (err) {
-      setError(err?.message || "Invalid or expired code. Please try again.");
+      setError(
+        err?.message ||
+          (mode === "login"
+            ? "Invalid User ID or password."
+            : "Could not create your account. Please try again.")
+      );
     } finally {
       setBusy(false);
     }
@@ -176,13 +165,13 @@ export default function LoginPage({ onLogin }) {
               </div>
               <p style={{ margin: 0, fontWeight: 700, fontSize: "0.9rem" }}>Protect</p>
               <p style={{ margin: "2px 0 0", fontSize: "0.75rem", color: "rgba(247,245,239,0.78)" }}>
-                Verified alerts &amp; SOS
+                Live alerts &amp; SOS
               </p>
             </div>
           </div>
         </section>
 
-        {/* Authentication & Role Selection Card */}
+        {/* Sign In / Register Card (User ID + Password — zero demo credentials displayed) */}
         <section className="cc-auth-card" aria-label="Sign in or register">
           <div style={{ marginBottom: 18 }}>
             <h2 className="font-serif" style={{ margin: "0 0 4px", fontSize: "1.5rem" }}>
@@ -190,8 +179,8 @@ export default function LoginPage({ onLogin }) {
             </h2>
             <p style={{ margin: 0, color: "var(--ink-secondary)", fontSize: "0.92rem" }}>
               {mode === "login"
-                ? "Sign in with your phone number and one-time verification code."
-                : "Choose your role and verify your phone number to get started."}
+                ? "Sign in with your User ID and password."
+                : "Choose your role and set up your Care Circle login."}
             </p>
           </div>
 
@@ -230,184 +219,176 @@ export default function LoginPage({ onLogin }) {
             </div>
           )}
 
-          {step === "phone" ? (
-            <form onSubmit={handleSendOtp} className="cc-stack">
-              {mode === "register" && (
-                <>
-                  <div className="cc-field">
-                    <span className="cc-label">Select Your Role</span>
-                    <div className="cc-role-grid" role="radiogroup" aria-label="Account role">
-                      {ROLE_OPTIONS.map((opt) => {
-                        const Icon = opt.icon;
-                        const active = role === opt.id;
-                        return (
-                          <button
-                            key={opt.id}
-                            type="button"
-                            role="radio"
-                            aria-checked={active}
-                            className={`cc-role-card ${active ? "active" : ""}`}
-                            onClick={() => setRole(opt.id)}
-                          >
-                            <span className="cc-action-icon">
-                              <Icon size={18} />
-                            </span>
-                            <div style={{ minWidth: 0, flex: 1 }}>
-                              <p style={{ margin: 0, fontWeight: 700, fontSize: "0.95rem" }}>
-                                {opt.title}
-                              </p>
-                              <p style={{ margin: 0, fontSize: "0.8rem", color: "var(--ink-secondary)" }}>
-                                {opt.desc}
-                              </p>
-                            </div>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-
-                  <div className="cc-field">
-                    <label className="cc-label" htmlFor="cc-reg-name">
-                      Full Name
-                    </label>
-                    <input
-                      id="cc-reg-name"
-                      className="cc-input"
-                      placeholder="e.g. Asha Deshmukh"
-                      value={name}
-                      onChange={(e) => setName(e.target.value)}
-                      required
-                    />
-                  </div>
-
-                  {role === "older_adult" && (
-                    <div className="cc-grid-2">
-                      <div className="cc-field">
-                        <label className="cc-label" htmlFor="cc-reg-age">
-                          Age (optional)
-                        </label>
-                        <input
-                          id="cc-reg-age"
-                          type="number"
-                          min="40"
-                          max="120"
-                          className="cc-input"
-                          placeholder="e.g. 72"
-                          value={age}
-                          onChange={(e) => setAge(e.target.value)}
-                        />
-                      </div>
-                      <div className="cc-field">
-                        <label className="cc-label" htmlFor="cc-reg-blood">
-                          Blood Group (optional)
-                        </label>
-                        <input
-                          id="cc-reg-blood"
-                          className="cc-input"
-                          placeholder="e.g. O+"
-                          value={bloodGroup}
-                          onChange={(e) => setBloodGroup(e.target.value)}
-                        />
-                      </div>
-                    </div>
-                  )}
-                </>
-              )}
-
-              <div className="cc-field">
-                <label className="cc-label" htmlFor="cc-auth-phone">
-                  Phone Number
-                </label>
-                <input
-                  id="cc-auth-phone"
-                  type="tel"
-                  className="cc-input"
-                  placeholder="+91 98201 11223"
-                  value={phone}
-                  onChange={(e) => setPhone(e.target.value)}
-                  required
-                />
-              </div>
-
-              <button type="submit" className="cc-btn cc-btn-primary" disabled={busy}>
-                <IconPhone size={18} />
-                <span>{busy ? "Sending code..." : "Send Verification Code"}</span>
-              </button>
-
-              {mode === "login" && (
-                <div style={{ paddingTop: 10, borderTop: "1px solid var(--border)" }}>
-                  <p style={{ margin: "0 0 8px", fontSize: "0.8rem", color: "var(--ink-muted)" }}>
-                    Demo accounts (tap to fill phone number):
-                  </p>
-                  <div className="cc-pills">
-                    {SEEDED_ACCOUNTS.map((acc) => (
-                      <button
-                        key={acc.phone}
-                        type="button"
-                        className="cc-pill"
-                        onClick={() => {
-                          setPhone(acc.phone);
-                          setError("");
-                        }}
-                      >
-                        {acc.label}
-                      </button>
-                    ))}
+          <form onSubmit={handleSubmit} className="cc-stack" autoComplete="on">
+            {mode === "register" && (
+              <>
+                <div className="cc-field">
+                  <span className="cc-label">Select Your Role</span>
+                  <div className="cc-role-grid" role="radiogroup" aria-label="Account role">
+                    {ROLE_OPTIONS.map((opt) => {
+                      const Icon = opt.icon;
+                      const active = role === opt.id;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          role="radio"
+                          aria-checked={active}
+                          className={`cc-role-card ${active ? "active" : ""}`}
+                          onClick={() => setRole(opt.id)}
+                        >
+                          <span className="cc-action-icon">
+                            <Icon size={18} />
+                          </span>
+                          <div style={{ minWidth: 0, flex: 1 }}>
+                            <p style={{ margin: 0, fontWeight: 700, fontSize: "0.95rem" }}>
+                              {opt.title}
+                            </p>
+                            <p style={{ margin: 0, fontSize: "0.8rem", color: "var(--ink-secondary)" }}>
+                              {opt.desc}
+                            </p>
+                          </div>
+                        </button>
+                      );
+                    })}
                   </div>
                 </div>
-              )}
-            </form>
-          ) : (
-            <form onSubmit={handleVerifyOtp} className="cc-stack">
-              {otpInfo?.dev_otp && (
-                <div className="cc-notice cc-notice-info">
-                  <IconCheck size={18} />
-                  <div>
-                    <p style={{ margin: 0, fontWeight: 700 }}>
-                      Development Verification Code: {otpInfo.dev_otp}
-                    </p>
-                    <p style={{ margin: "2px 0 0", fontSize: "0.82rem" }}>
-                      Sent for {otpInfo.phone} (no SMS gateway configured in local mode).
-                    </p>
-                  </div>
-                </div>
-              )}
 
-              <div className="cc-field">
-                <label className="cc-label" htmlFor="cc-auth-otp">
-                  6-Digit Verification Code
-                </label>
+                <div className="cc-field">
+                  <label className="cc-label" htmlFor="cc-reg-name">
+                    Full Name
+                  </label>
+                  <input
+                    id="cc-reg-name"
+                    className="cc-input"
+                    placeholder="Enter your full name"
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                    required
+                  />
+                </div>
+              </>
+            )}
+
+            <div className="cc-field">
+              <label className="cc-label" htmlFor="cc-auth-username">
+                User ID
+              </label>
+              <input
+                id="cc-auth-username"
+                name="username"
+                autoComplete="username"
+                autoCapitalize="none"
+                autoCorrect="off"
+                className="cc-input"
+                placeholder="Enter your User ID"
+                value={username}
+                onChange={(e) => setUsername(e.target.value)}
+                required
+              />
+            </div>
+
+            <div className="cc-field">
+              <label className="cc-label" htmlFor="cc-auth-password">
+                Password
+              </label>
+              <div style={{ position: "relative" }}>
                 <input
-                  id="cc-auth-otp"
-                  type="text"
-                  inputMode="numeric"
+                  id="cc-auth-password"
+                  name="password"
+                  type={showPassword ? "text" : "password"}
+                  autoComplete={mode === "login" ? "current-password" : "new-password"}
                   className="cc-input"
-                  placeholder="Enter 6-digit code"
-                  value={otp}
-                  onChange={(e) => setOtp(e.target.value)}
-                  autoFocus
+                  style={{ paddingRight: 68 }}
+                  placeholder="Enter your password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
                   required
                 />
-              </div>
-
-              <div style={{ display: "flex", gap: 10 }}>
                 <button
                   type="button"
-                  className="cc-btn cc-btn-outline"
-                  onClick={() => {
-                    setStep("phone");
-                    setOtp("");
-                    setError("");
+                  onClick={() => setShowPassword((v) => !v)}
+                  style={{
+                    position: "absolute",
+                    right: 10,
+                    top: "50%",
+                    transform: "translateY(-50%)",
+                    border: "none",
+                    background: "transparent",
+                    color: "var(--green-primary)",
+                    fontWeight: 700,
+                    fontSize: "0.82rem",
+                    padding: "6px 8px",
                   }}
                 >
-                  Change Number
-                </button>
-                <button type="submit" className="cc-btn cc-btn-primary" style={{ flex: 1 }} disabled={busy}>
-                  {busy ? "Verifying..." : "Verify & Continue"}
+                  {showPassword ? "Hide" : "Show"}
                 </button>
               </div>
-            </form>
-          )}
+            </div>
+
+            {mode === "register" && (
+              <>
+                <div className="cc-field">
+                  <label className="cc-label" htmlFor="cc-reg-phone">
+                    Phone Number (optional)
+                  </label>
+                  <input
+                    id="cc-reg-phone"
+                    type="tel"
+                    className="cc-input"
+                    placeholder="Enter phone number"
+                    value={phone}
+                    onChange={(e) => setPhone(e.target.value)}
+                  />
+                </div>
+
+                {role === "older_adult" && (
+                  <div className="cc-grid-2">
+                    <div className="cc-field">
+                      <label className="cc-label" htmlFor="cc-reg-age">
+                        Age (optional)
+                      </label>
+                      <input
+                        id="cc-reg-age"
+                        type="number"
+                        min="40"
+                        max="120"
+                        className="cc-input"
+                        placeholder="e.g. 72"
+                        value={age}
+                        onChange={(e) => setAge(e.target.value)}
+                      />
+                    </div>
+                    <div className="cc-field">
+                      <label className="cc-label" htmlFor="cc-reg-blood">
+                        Blood Group (optional)
+                      </label>
+                      <input
+                        id="cc-reg-blood"
+                        className="cc-input"
+                        placeholder="e.g. O+"
+                        value={bloodGroup}
+                        onChange={(e) => setBloodGroup(e.target.value)}
+                      />
+                    </div>
+                  </div>
+                )}
+              </>
+            )}
+
+            <button type="submit" className="cc-btn cc-btn-primary" disabled={busy}>
+              <IconUser size={18} />
+              <span>
+                {busy
+                  ? mode === "login"
+                    ? "Signing in..."
+                    : "Creating account..."
+                  : mode === "login"
+                    ? "Sign In"
+                    : "Create Account"}
+              </span>
+            </button>
+          </form>
         </section>
       </div>
     </div>

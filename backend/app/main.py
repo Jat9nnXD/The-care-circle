@@ -11,6 +11,8 @@ Interactive API test page (Swagger UI):
 
 from collections import defaultdict
 import asyncio
+import hashlib
+import hmac
 import io
 import re
 import time
@@ -47,6 +49,7 @@ from .models import (
     FamilyConnectInput,
     FamilyLinkMember,
     FamilyLinksResult,
+    LoginInput,
     MarkAllReadResult,
     MedicalHistory,
     Medication,
@@ -63,11 +66,9 @@ from .models import (
     PharmacyOrderCreate,
     PharmacyOrderStatusUpdate,
     Profile,
-    SendOtpInput,
-    SendOtpResult,
+    RegisterInput,
     UpdateStatusInput,
     UserRole,
-    VerifyOtpInput,
 )
 from .store import store, utc_now_iso
 
@@ -175,66 +176,68 @@ def health_check() -> dict[str, object]:
     }
 
 
-# -------------------- Phone + OTP Authentication --------------------
-@app.post("/api/auth/send-otp", response_model=SendOtpResult, tags=["Auth"])
-def send_otp(payload: SendOtpInput, request: Request) -> SendOtpResult:
+# -------------------- User ID + Password Authentication --------------------
+_PASSWORD_SALT = "care-circle-local-auth-v1"
+
+
+def _hash_password(raw_password: str) -> str:
+    return hashlib.sha256(f"{_PASSWORD_SALT}:{raw_password}".encode("utf-8")).hexdigest()
+
+
+# Default hashed credentials mapped to seeded profile IDs (never exposed to clients)
+_DEFAULT_CREDENTIALS: dict[str, dict[str, str]] = {
+    "asha1": {"user_id": "older_adult", "password_hash": _hash_password("asha1234")},
+    "care1": {"user_id": "caregiver", "password_hash": _hash_password("care1234")},
+    "member1": {"user_id": "family", "password_hash": _hash_password("mem1234")},
+}
+
+# Dynamically registered accounts created via /api/auth/register
+_CUSTOM_CREDENTIALS: dict[str, dict[str, str]] = {}
+
+
+@app.post("/api/auth/login", response_model=AuthSessionResult, tags=["Auth"])
+def login_with_password(payload: LoginInput, request: Request) -> AuthSessionResult:
     _check_rate_limit(request)
-    existing = store.get_profile_by_phone(payload.phone)
-    if payload.mode == "login" and not existing:
-        raise HTTPException(
-            status_code=404,
-            detail="This phone number is not registered yet. Please tap Register first.",
-        )
-    if payload.mode == "register" and existing:
-        raise HTTPException(
-            status_code=409,
-            detail="This phone number is already registered. Please log in instead.",
-        )
+    username = payload.username.strip().lower()
+    record = _DEFAULT_CREDENTIALS.get(username) or _CUSTOM_CREDENTIALS.get(username)
+    if not record or not hmac.compare_digest(
+        record["password_hash"], _hash_password(payload.password)
+    ):
+        raise HTTPException(status_code=401, detail="Invalid User ID or password.")
 
-    norm_phone, raw_otp = store.create_otp(payload.phone, payload.mode)
-    return SendOtpResult(
-        phone=norm_phone,
-        mode=payload.mode,
-        delivery_mode="dev_preview",
-        message=(
-            f"Development mode (no SMS gateway configured): "
-            f"use verification code {raw_otp} for {norm_phone}."
-        ),
-        dev_otp=raw_otp,
-        expires_in_seconds=300,
-    )
-
-
-@app.post("/api/auth/verify-otp", response_model=AuthSessionResult, tags=["Auth"])
-def verify_otp(payload: VerifyOtpInput, request: Request) -> AuthSessionResult:
-    _check_rate_limit(request)
-    try:
-        norm_phone = store.verify_otp(payload.phone, payload.otp, payload.mode)
-    except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
-
-    is_new_user = False
-    if payload.mode == "register":
-        if not payload.name or len(payload.name.strip()) < 2:
-            raise HTTPException(status_code=400, detail="Full name is required to register.")
-        try:
-            user = store.register_profile(
-                phone=norm_phone,
-                name=payload.name.strip(),
-                role=payload.role or "older_adult",
-                age=payload.age,
-                blood_group=payload.blood_group,
-            )
-        except ValueError as exc:
-            raise HTTPException(status_code=409, detail=str(exc)) from exc
-        is_new_user = True
-    else:
-        user = store.get_profile_by_phone(norm_phone)
-        if not user:
-            raise HTTPException(status_code=404, detail="Account not found.")
+    user = store.get_profile(record["user_id"])
+    if not user:
+        raise HTTPException(status_code=404, detail="Account profile not found.")
 
     token = store.create_session(user.id)
-    return AuthSessionResult(token=token, user=user, is_new_user=is_new_user)
+    return AuthSessionResult(token=token, user=user, is_new_user=False)
+
+
+@app.post("/api/auth/register", response_model=AuthSessionResult, status_code=201, tags=["Auth"])
+def register_with_password(payload: RegisterInput, request: Request) -> AuthSessionResult:
+    _check_rate_limit(request)
+    username = payload.username.strip().lower()
+    if username in _DEFAULT_CREDENTIALS or username in _CUSTOM_CREDENTIALS:
+        raise HTTPException(status_code=409, detail="This User ID is already taken. Please choose another.")
+
+    phone_value = payload.phone.strip() or f"999{abs(hash(username)) % 10000000:07d}"
+    try:
+        user = store.register_profile(
+            phone=phone_value,
+            name=payload.name.strip(),
+            role=payload.role,
+            age=payload.age,
+            blood_group=payload.blood_group,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+    _CUSTOM_CREDENTIALS[username] = {
+        "user_id": user.id,
+        "password_hash": _hash_password(payload.password),
+    }
+    token = store.create_session(user.id)
+    return AuthSessionResult(token=token, user=user, is_new_user=True)
 
 
 @app.get("/api/auth/me", response_model=Profile, tags=["Auth"])
