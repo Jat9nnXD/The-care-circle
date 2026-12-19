@@ -12,7 +12,7 @@ export default function LoginPage({ onLogin }) {
   }
 
   return (
-    <main className="page-content" style={{ justifyContent: "center" }}>
+    <main className="page-content view-enter" style={{ justifyContent: "center" }}>
       <div className="login-brand-row">
         <div className="brand-mark" style={{ width: 48, height: 48, borderRadius: 14 }}>
           <IconCareCross size={26} />

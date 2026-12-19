@@ -168,7 +168,7 @@ export default function OlderAdultDashboard({
 
   return (
     <>
-      <main className="page-content has-bottom-nav">
+      <main key={activeTab} className="page-content has-bottom-nav view-enter">
         {/* ==================== HOME TAB ==================== */}
         {activeTab === "home" && (
           <>
@@ -178,9 +178,11 @@ export default function OlderAdultDashboard({
             </div>
 
             {/* Clear Primary Action: Get Help */}
-            <section className="panel-primary">
+            <section className="panel-primary stagger-1">
               <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 8 }}>
-                <IconHelp size={24} />
+                <span style={{ color: "var(--blue-700)", display: "flex" }}>
+                  <IconHelp size={23} />
+                </span>
                 <h2 className="card-title">Need help with anything?</h2>
               </div>
               <p className="card-text" style={{ marginBottom: 16 }}>
@@ -196,7 +198,7 @@ export default function OlderAdultDashboard({
             </section>
 
             {/* Simple 3 Big Navigation Cards matching what older adults ask for */}
-            <div>
+            <div className="stagger-2">
               <p className="section-label">Your Care Information</p>
               <div className="action-list">
                 <button
@@ -261,7 +263,7 @@ export default function OlderAdultDashboard({
             </div>
 
             {/* Gentle Daily Check-In */}
-            <section className="panel">
+            <section className="panel stagger-3">
               <p className="section-label">Daily Check-In</p>
               <h3 className="card-title">How are you feeling today?</h3>
               <p className="card-text" style={{ marginBottom: 14 }}>
@@ -269,7 +271,7 @@ export default function OlderAdultDashboard({
               </p>
 
               {checkInStatus === "fine" ? (
-                <div className="panel-ok">
+                <div className="panel-ok notice-enter">
                   <div className="alert-title-row">
                     <IconCheck size={18} />
                     <span>Checked in — Doing well</span>
@@ -279,7 +281,7 @@ export default function OlderAdultDashboard({
                   </p>
                 </div>
               ) : checkInStatus === "need_check" ? (
-                <div className="panel-warn">
+                <div className="panel-warn notice-enter">
                   <div className="alert-title-row">
                     <IconAlert size={18} />
                     <span>Family check-in requested</span>
@@ -322,7 +324,7 @@ export default function OlderAdultDashboard({
             </div>
 
             {createdBanner && (
-              <div className="panel-ok" role="status">
+              <div className="panel-ok notice-enter" role="status">
                 <div className="alert-title-row">
                   <IconCheck size={18} />
                   <span>Request Sent</span>
@@ -332,7 +334,7 @@ export default function OlderAdultDashboard({
             )}
 
             {!draft ? (
-              <form className="panel" onSubmit={handleCheckDraft}>
+              <form className="panel notice-enter" onSubmit={handleCheckDraft}>
                 <p className="section-label">1. Choose or write your request</p>
                 <div className="chip-grid" style={{ marginBottom: 16 }}>
                   {QUICK_HELP_OPTIONS.map((opt) => {
@@ -392,7 +394,7 @@ export default function OlderAdultDashboard({
                 </button>
               </form>
             ) : (
-              <form className="panel" onSubmit={handleConfirmRequest}>
+              <form className="panel notice-enter" onSubmit={handleConfirmRequest}>
                 <p className="section-label">2. Please check these details</p>
                 <h2 className="card-title" style={{ marginBottom: 4 }}>
                   {draft.category} Request
@@ -661,7 +663,7 @@ export default function OlderAdultDashboard({
                 Add a Trusted Person
               </button>
             ) : (
-              <form className="panel" onSubmit={handleAddPerson}>
+              <form className="panel notice-enter" onSubmit={handleAddPerson}>
                 <h2 className="card-title" style={{ marginBottom: 12 }}>
                   Add a Trusted Person
                 </h2>

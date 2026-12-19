@@ -23,6 +23,7 @@ def escalate_single_request(
     request.escalated_to = backup_name
     request.updated_at = utc_now_iso()
     request.status_note = f"Escalated to {backup_name}. Reason: {reason}"
+    request = data_store.update_request(request)
 
     data_store.add_notification(
         target_role="family",
@@ -53,14 +54,14 @@ def run_auto_escalation_check(
     now = time.time()
 
     escalated: list[CareRequest] = []
-    for req in data_store.requests:
+    for req in data_store.list_requests():
         if req.status in ("pending", "assigned"):
             age_seconds = now - req.created_epoch
             if age_seconds >= cutoff_seconds:
-                escalate_single_request(
+                updated = escalate_single_request(
                     data_store,
                     req,
                     f"No response received after {threshold_minutes} minute(s).",
                 )
-                escalated.append(req)
+                escalated.append(updated)
     return escalated

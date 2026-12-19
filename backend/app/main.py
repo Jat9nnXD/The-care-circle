@@ -9,8 +9,10 @@ Interactive API test page (Swagger UI):
     http://localhost:8000/docs
 """
 
+import httpx
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 
 from . import config
 from .ai_service import analyze_request
@@ -38,7 +40,7 @@ app = FastAPI(
     title="The Care Circle API",
     description=(
         "Backend API for AI-powered family care coordination. "
-        "Currently uses an in-memory seed store for audit before connecting Supabase."
+        "Uses Supabase Postgres when configured in .env, or in-memory fallback for local tests."
     ),
     version="0.1.0",
 )
@@ -52,13 +54,34 @@ app.add_middleware(
 )
 
 
+@app.exception_handler(httpx.HTTPStatusError)
+async def handle_upstream_http_error(_request, exc: httpx.HTTPStatusError) -> JSONResponse:
+    return JSONResponse(
+        status_code=502,
+        content={
+            "detail": (
+                f"Database service returned HTTP {exc.response.status_code}. "
+                "Check SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY in backend/.env."
+            )
+        },
+    )
+
+
+@app.exception_handler(httpx.RequestError)
+async def handle_upstream_network_error(_request, exc: httpx.RequestError) -> JSONResponse:
+    return JSONResponse(
+        status_code=503,
+        content={"detail": f"Could not reach Supabase database: {exc}"},
+    )
+
+
 # -------------------- Health & Meta --------------------
 @app.get("/", tags=["Health"])
 def root() -> dict[str, str]:
     return {
         "service": "The Care Circle API",
         "status": "running",
-        "storage": "in_memory_audit_mode",
+        "storage": store.storage_mode,
         "docs": "/docs",
     }
 
@@ -74,11 +97,11 @@ def health_check() -> dict[str, object]:
     )
     return {
         "ok": True,
-        "storage_mode": "in_memory",
-        "supabase_configured": bool(config.SUPABASE_URL),
+        "storage_mode": store.storage_mode,
+        "supabase_configured": config.SUPABASE_ENABLED,
         "ai_mode": ai_mode,
         "escalation_timeout_minutes": config.ESCALATION_TIMEOUT_MINUTES,
-        "request_count": len(store.requests),
+        "request_count": len(store.list_requests()),
     }
 
 
@@ -183,7 +206,7 @@ def create_request(payload: CareRequestCreate) -> CareRequest:
             status_code=400,
             detail="Please confirm the request details first (set confirmed_by_user=true).",
         )
-    if payload.patient_id not in store.profiles:
+    if not store.has_profile(payload.patient_id):
         raise HTTPException(status_code=404, detail="Patient profile not found.")
     return store.create_request(payload)
 
@@ -211,6 +234,7 @@ def assign_caregiver(request_id: str, payload: AssignCaregiverInput) -> CareRequ
     task.status_note = payload.note.strip() if payload.note else (
         f"Assigned to {person.name} ({person.relation}). Waiting for acceptance."
     )
+    task = store.update_request(task)
 
     store.add_notification(
         target_role="caregiver",
@@ -245,7 +269,7 @@ def update_request_status(request_id: str, payload: UpdateStatusInput) -> CareRe
         task.status = "accepted"
         task.assigned_to = payload.actor_name
         matched = next(
-            (p for p in store.authorised_people if p.name.lower() == payload.actor_name.lower()),
+            (p for p in store.list_authorised_people() if p.name.lower() == payload.actor_name.lower()),
             None,
         )
         if matched:
@@ -314,6 +338,7 @@ def update_request_status(request_id: str, payload: UpdateStatusInput) -> CareRe
         )
 
     task.updated_at = utc_now_iso()
+    task = store.update_request(task)
     return task
 
 
@@ -388,6 +413,9 @@ def mark_notification_read(notification_id: str) -> NotificationItem:
 # -------------------- Audit Helper --------------------
 @app.post("/api/admin/reset-demo-data", tags=["Audit / Dev"])
 def reset_demo_data() -> dict[str, str]:
-    """Reset in-memory seed data during manual testing (removed before production)."""
-    store.reset_seed_data()
+    """Reset in-memory seed data during manual testing (disabled on Supabase)."""
+    try:
+        store.reset_seed_data()
+    except NotImplementedError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
     return {"status": "reset", "message": "Seed demo data restored."}

@@ -30,4 +30,6 @@ try:
 except ValueError:
     ESCALATION_TIMEOUT_MINUTES = 2
 
-SUPABASE_URL: str = os.getenv("SUPABASE_URL", "").strip()
+SUPABASE_URL: str = os.getenv("SUPABASE_URL", "").strip().rstrip("/")
+SUPABASE_SERVICE_ROLE_KEY: str = os.getenv("SUPABASE_SERVICE_ROLE_KEY", "").strip()
+SUPABASE_ENABLED: bool = bool(SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY)

@@ -38,7 +38,7 @@ export default function App() {
           onAddAuthorisedPerson={handleAddAuthorisedPerson}
         />
       ) : (
-        <main className="page-content">
+        <main className="page-content view-enter">
           <section className="panel">
             <span className="badge badge-blue">{user.roleLabel}</span>
             <h1 className="page-heading" style={{ marginTop: 10 }}>

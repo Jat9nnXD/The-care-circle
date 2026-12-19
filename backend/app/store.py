@@ -9,6 +9,7 @@ from datetime import datetime, timezone
 import time
 import uuid
 
+from . import config
 from .models import (
     AuthorisedPerson,
     AuthorisedPersonCreate,
@@ -35,6 +36,8 @@ def _make_initials(name: str) -> str:
 
 class CareCircleStore:
     """Thread-safe enough for single-process FastAPI audit/dev usage."""
+
+    storage_mode = "in_memory"
 
     def __init__(self) -> None:
         self.reset_seed_data()
@@ -232,6 +235,9 @@ class CareCircleStore:
     def list_profiles(self) -> list[Profile]:
         return list(self.profiles.values())
 
+    def has_profile(self, patient_id: str) -> bool:
+        return patient_id in self.profiles
+
     # ---------- Medical History ----------
     def get_medical_history(self, patient_id: str) -> MedicalHistory | None:
         return self.medical_histories.get(patient_id)
@@ -336,6 +342,13 @@ class CareCircleStore:
         )
         return task
 
+    def update_request(self, task: CareRequest) -> CareRequest:
+        for idx, existing in enumerate(self.requests):
+            if existing.id == task.id:
+                self.requests[idx] = task
+                return task
+        return task
+
     # ---------- Check-ins ----------
     def list_check_ins(self) -> list[CheckIn]:
         return list(self.check_ins)
@@ -413,4 +426,12 @@ class CareCircleStore:
         return None
 
 
-store = CareCircleStore()
+if config.SUPABASE_ENABLED:
+    from .supabase_store import SupabaseStore
+
+    store: CareCircleStore | SupabaseStore = SupabaseStore(
+        config.SUPABASE_URL,
+        config.SUPABASE_SERVICE_ROLE_KEY,
+    )
+else:
+    store = CareCircleStore()

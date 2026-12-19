@@ -1,48 +1,53 @@
 /* =====================================================================
-   The Care Circle — Senior-Friendly, High-Trust Design System
-   Calm clinical navy + crisp white surfaces + hairline borders.
-   No emojis, no flashy gradients, large tap targets, high contrast.
+   The Care Circle — Calm Minimalist Senior-Friendly Theme
+   Soft warm-paper surfaces, muted low-saturation slate-blue accents,
+   generous whitespace, high readable contrast, and gentle motion
+   that respects prefers-reduced-motion.
    ===================================================================== */
 
 :root {
-  /* Surfaces */
-  --bg-canvas: #f2f5f9;
-  --bg-surface: #ffffff;
-  --bg-subtle: #f7f9fc;
-  --bg-blue-tint: #ebf2fa;
+  /* Soft paper surfaces (reduces glare for older eyes) */
+  --bg-canvas: #f5f4f0;
+  --bg-surface: #fbfaf7;
+  --bg-subtle: #efeee9;
+  --bg-blue-tint: #eaeff3;
 
-  /* Primary trustworthy blue (WCAG AAA contrast with white text) */
-  --blue-700: #1b4d89;
-  --blue-800: #153c6c;
-  --blue-600: #235ea6;
-  --blue-100: #dce8f6;
+  /* Muted calm slate-blue (low saturation, WCAG AA/AAA contrast) */
+  --blue-700: #35536b;
+  --blue-800: #294154;
+  --blue-600: #46667f;
+  --blue-100: #d1dbe3;
 
-  /* Ink */
-  --ink-900: #142133;
-  --ink-700: #33465c;
-  --ink-500: #51657c;
+  /* Soft charcoal ink (gentle on eyes, crisp readability) */
+  --ink-900: #222a30;
+  --ink-700: #434e57;
+  --ink-500: #636f79;
 
-  /* Hairline borders */
-  --border: #d5dfea;
-  --border-strong: #b6c6d8;
+  /* Quiet hairline borders */
+  --border: #e1dfd8;
+  --border-strong: #c9c6bd;
 
-  /* Semantic status colours (calm, accessible) */
-  --ok-bg: #e7f4ed;
-  --ok-ink: #145a38;
-  --ok-border: #b7dec9;
+  /* Muted semantic colours (calm, non-vibrant, still clear) */
+  --ok-bg: #ecf2ee;
+  --ok-ink: #2c523b;
+  --ok-border: #c5d6cb;
 
-  --warn-bg: #fdf3dc;
-  --warn-ink: #7a4a05;
-  --warn-border: #ecd194;
+  --warn-bg: #f6f1e6;
+  --warn-ink: #6a5226;
+  --warn-border: #dfd0b2;
 
-  --alert-bg: #fbeaea;
-  --alert-ink: #8f1d1d;
-  --alert-border: #e8b8b8;
+  --alert-bg: #f5ebe9;
+  --alert-ink: #79362e;
+  --alert-border: #dcc0bc;
 
-  /* Radii */
-  --r-sm: 10px;
-  --r-md: 14px;
-  --r-lg: 18px;
+  /* Radii & Motion */
+  --r-sm: 12px;
+  --r-md: 16px;
+  --r-lg: 20px;
+
+  --ease-calm: cubic-bezier(0.22, 1, 0.36, 1);
+  --dur-fast: 160ms;
+  --dur-smooth: 280ms;
 
   /* Spacing & Layout */
   --shell-max: 480px;
@@ -61,7 +66,7 @@ body {
   padding: 0;
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans", Arial, sans-serif;
   font-size: 16px;
-  line-height: 1.5;
+  line-height: 1.55;
   color: var(--ink-900);
   background-color: var(--bg-canvas);
   -webkit-font-smoothing: antialiased;
@@ -81,17 +86,82 @@ a {
   text-decoration: none;
 }
 
+button,
+a,
+input,
+textarea,
+select {
+  transition:
+    background-color var(--dur-fast) var(--ease-calm),
+    border-color var(--dur-fast) var(--ease-calm),
+    color var(--dur-fast) var(--ease-calm),
+    transform var(--dur-fast) var(--ease-calm),
+    opacity var(--dur-fast) var(--ease-calm);
+}
+
 button:focus-visible,
 a:focus-visible,
 input:focus-visible,
 textarea:focus-visible,
 select:focus-visible {
-  outline: 3px solid var(--blue-600);
+  outline: 2.5px solid var(--blue-600);
   outline-offset: 2px;
 }
 
 .tabular {
   font-variant-numeric: tabular-nums;
+}
+
+/* ---------- Gentle View Transitions ---------- */
+@keyframes calmFadeUp {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes calmFade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.view-enter {
+  animation: calmFadeUp var(--dur-smooth) var(--ease-calm) both;
+}
+
+.stagger-1 {
+  animation: calmFadeUp 300ms var(--ease-calm) 30ms both;
+}
+
+.stagger-2 {
+  animation: calmFadeUp 320ms var(--ease-calm) 70ms both;
+}
+
+.stagger-3 {
+  animation: calmFadeUp 340ms var(--ease-calm) 110ms both;
+}
+
+.notice-enter {
+  animation: calmFade 260ms var(--ease-calm) both;
+}
+
+/* Respect users sensitive to motion */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }
 
 /* ---------- Mobile-first app shell ---------- */
@@ -114,21 +184,22 @@ select:focus-visible {
 
 .page-content {
   flex: 1;
-  padding: 20px 16px 32px;
+  padding: 24px 18px 36px;
   display: flex;
   flex-direction: column;
-  gap: 18px;
+  gap: 20px;
 }
 
 .page-content.has-bottom-nav {
-  padding-bottom: calc(var(--nav-height) + 28px);
+  padding-bottom: calc(var(--nav-height) + 32px);
 }
 
-/* ---------- Top Header ---------- */
+/* ---------- Minimal Top Header ---------- */
 .topbar {
-  background-color: var(--bg-surface);
+  background-color: rgba(251, 250, 247, 0.94);
+  backdrop-filter: blur(8px);
   border-bottom: 1px solid var(--border);
-  padding: 14px 16px;
+  padding: 14px 18px;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -146,11 +217,11 @@ select:focus-visible {
 }
 
 .brand-mark {
-  width: 40px;
-  height: 40px;
+  width: 38px;
+  height: 38px;
   border-radius: 12px;
   background-color: var(--blue-700);
-  color: #ffffff;
+  color: #f7f9fb;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -159,15 +230,16 @@ select:focus-visible {
 
 .topbar-title {
   margin: 0;
-  font-size: 1.08rem;
-  font-weight: 700;
+  font-size: 1.04rem;
+  font-weight: 600;
   color: var(--ink-900);
   line-height: 1.25;
+  letter-spacing: -0.01em;
 }
 
 .topbar-sub {
   margin: 1px 0 0;
-  font-size: 0.88rem;
+  font-size: 0.87rem;
   color: var(--ink-500);
   white-space: nowrap;
   overflow: hidden;
@@ -175,12 +247,12 @@ select:focus-visible {
 }
 
 .btn-outline-sm {
-  background-color: var(--bg-surface);
+  background-color: transparent;
   color: var(--blue-700);
-  border: 1.5px solid var(--border-strong);
+  border: 1px solid var(--border-strong);
   border-radius: var(--r-sm);
   padding: 8px 12px;
-  min-height: 42px;
+  min-height: 40px;
   font-size: 0.9rem;
   font-weight: 600;
   cursor: pointer;
@@ -192,40 +264,45 @@ select:focus-visible {
 
 .btn-outline-sm:hover {
   background-color: var(--bg-blue-tint);
-  border-color: var(--blue-700);
+  border-color: var(--blue-600);
+}
+
+.btn-outline-sm:active {
+  transform: scale(0.975);
 }
 
 /* ---------- Typography Helpers ---------- */
 .page-heading {
   margin: 0;
-  font-size: 1.55rem;
-  font-weight: 700;
+  font-size: 1.5rem;
+  font-weight: 650;
   letter-spacing: -0.015em;
   color: var(--ink-900);
-  line-height: 1.25;
+  line-height: 1.28;
 }
 
 .page-lead {
   margin: 6px 0 0;
   font-size: 1rem;
   color: var(--ink-700);
-  line-height: 1.5;
+  line-height: 1.55;
 }
 
 .section-label {
   margin: 0 0 10px;
-  font-size: 0.88rem;
-  font-weight: 700;
+  font-size: 0.82rem;
+  font-weight: 600;
   text-transform: uppercase;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.06em;
   color: var(--ink-500);
 }
 
 .card-title {
   margin: 0;
-  font-size: 1.15rem;
-  font-weight: 700;
+  font-size: 1.12rem;
+  font-weight: 650;
   color: var(--ink-900);
+  letter-spacing: -0.01em;
 }
 
 .card-text {
@@ -234,12 +311,12 @@ select:focus-visible {
   color: var(--ink-700);
 }
 
-/* ---------- Cards ---------- */
+/* ---------- Calm Minimalist Surfaces ---------- */
 .panel {
   background-color: var(--bg-surface);
   border: 1px solid var(--border);
   border-radius: var(--r-md);
-  padding: 18px;
+  padding: 20px;
 }
 
 .panel-tight {
@@ -250,42 +327,42 @@ select:focus-visible {
 }
 
 .panel-primary {
-  background-color: var(--blue-700);
-  color: #ffffff;
-  border: 1px solid var(--blue-800);
+  background-color: var(--bg-blue-tint);
+  color: var(--ink-900);
+  border: 1px solid var(--blue-100);
   border-radius: var(--r-lg);
-  padding: 20px;
+  padding: 22px 20px;
 }
 
 .panel-primary .card-title {
-  color: #ffffff;
+  color: var(--blue-800);
 }
 
 .panel-primary .card-text {
-  color: #e4eef9;
+  color: var(--ink-700);
 }
 
 .panel-alert {
   background-color: var(--alert-bg);
-  border: 1.5px solid var(--alert-border);
+  border: 1px solid var(--alert-border);
   border-radius: var(--r-md);
-  padding: 16px;
+  padding: 16px 18px;
   color: var(--alert-ink);
 }
 
 .panel-ok {
   background-color: var(--ok-bg);
-  border: 1.5px solid var(--ok-border);
+  border: 1px solid var(--ok-border);
   border-radius: var(--r-md);
-  padding: 16px;
+  padding: 16px 18px;
   color: var(--ok-ink);
 }
 
 .panel-warn {
   background-color: var(--warn-bg);
-  border: 1.5px solid var(--warn-border);
+  border: 1px solid var(--warn-border);
   border-radius: var(--r-md);
-  padding: 16px;
+  padding: 16px 18px;
   color: var(--warn-ink);
 }
 
@@ -299,8 +376,8 @@ select:focus-visible {
 
 .login-brand-name {
   margin: 0;
-  font-size: 1.35rem;
-  font-weight: 800;
+  font-size: 1.32rem;
+  font-weight: 700;
   color: var(--ink-900);
   letter-spacing: -0.02em;
 }
@@ -321,7 +398,7 @@ select:focus-visible {
   display: flex;
   align-items: center;
   gap: 14px;
-  padding: 16px;
+  padding: 17px 16px;
   background-color: var(--bg-surface);
   border: none;
   border-bottom: 1px solid var(--border);
@@ -337,6 +414,10 @@ select:focus-visible {
   background-color: var(--bg-subtle);
 }
 
+.profile-row:active {
+  transform: scale(0.992);
+}
+
 .profile-row.is-selected {
   background-color: var(--bg-blue-tint);
 }
@@ -345,12 +426,13 @@ select:focus-visible {
   width: 22px;
   height: 22px;
   border-radius: 50%;
-  border: 2px solid var(--border-strong);
+  border: 1.8px solid var(--border-strong);
   display: flex;
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
   margin-left: auto;
+  transition: border-color var(--dur-fast) var(--ease-calm);
 }
 
 .profile-row.is-selected .radio-ring {
@@ -358,10 +440,11 @@ select:focus-visible {
 }
 
 .radio-dot {
-  width: 11px;
-  height: 11px;
+  width: 10px;
+  height: 10px;
   border-radius: 50%;
   background-color: var(--blue-700);
+  animation: calmFade 180ms var(--ease-calm) both;
 }
 
 .avatar {
@@ -371,12 +454,16 @@ select:focus-visible {
   display: flex;
   align-items: center;
   justify-content: center;
-  font-weight: 700;
-  font-size: 1.05rem;
+  font-weight: 600;
+  font-size: 1rem;
   flex-shrink: 0;
-  background-color: var(--bg-blue-tint);
-  color: var(--blue-700);
-  border: 1px solid var(--blue-100);
+  background-color: var(--bg-subtle);
+  color: var(--blue-800);
+  border: 1px solid var(--border);
+  transition:
+    background-color var(--dur-fast) var(--ease-calm),
+    color var(--dur-fast) var(--ease-calm),
+    border-color var(--dur-fast) var(--ease-calm);
 }
 
 .avatar-circle {
@@ -385,20 +472,14 @@ select:focus-visible {
 
 .avatar-solid {
   background-color: var(--blue-700);
-  color: #ffffff;
-  border-color: var(--blue-800);
-}
-
-.avatar-ok {
-  background-color: var(--ok-bg);
-  color: var(--ok-ink);
-  border-color: var(--ok-border);
+  color: #f7f9fb;
+  border-color: var(--blue-700);
 }
 
 .row-title {
   margin: 0;
-  font-size: 1.08rem;
-  font-weight: 700;
+  font-size: 1.06rem;
+  font-weight: 650;
   color: var(--ink-900);
 }
 
@@ -408,7 +489,7 @@ select:focus-visible {
   color: var(--ink-500);
 }
 
-/* ---------- Buttons ---------- */
+/* ---------- Buttons (Soft Press Feedback, Calm Colours) ---------- */
 .btn {
   display: inline-flex;
   align-items: center;
@@ -418,15 +499,19 @@ select:focus-visible {
   min-height: 54px;
   padding: 12px 18px;
   border-radius: var(--r-sm);
-  font-size: 1.06rem;
-  font-weight: 700;
+  font-size: 1.02rem;
+  font-weight: 600;
   border: none;
   cursor: pointer;
 }
 
+.btn:active {
+  transform: scale(0.985);
+}
+
 .btn-primary {
   background-color: var(--blue-700);
-  color: #ffffff;
+  color: #f7f9fb;
 }
 
 .btn-primary:hover {
@@ -434,38 +519,39 @@ select:focus-visible {
 }
 
 .btn-white {
-  background-color: #ffffff;
-  color: var(--blue-800);
+  background-color: var(--blue-700);
+  color: #f7f9fb;
 }
 
 .btn-white:hover {
-  background-color: #ebf2fa;
+  background-color: var(--blue-800);
 }
 
 .btn-secondary {
   background-color: var(--bg-surface);
   color: var(--blue-700);
-  border: 1.5px solid var(--blue-700);
+  border: 1px solid var(--border-strong);
 }
 
 .btn-secondary:hover {
   background-color: var(--bg-blue-tint);
+  border-color: var(--blue-600);
 }
 
 .btn-calm {
   background-color: var(--ok-bg);
   color: var(--ok-ink);
-  border: 1.5px solid var(--ok-border);
+  border: 1px solid var(--ok-border);
 }
 
 .btn-calm:hover {
-  background-color: #d7ecdf;
+  background-color: #e1ece5;
 }
 
 .btn-compact {
   min-height: 44px;
   padding: 8px 14px;
-  font-size: 0.95rem;
+  font-size: 0.94rem;
   width: auto;
 }
 
@@ -490,22 +576,26 @@ select:focus-visible {
   display: flex;
   align-items: center;
   gap: 14px;
-  padding: 16px;
+  padding: 17px 16px;
   background-color: var(--bg-surface);
-  border: 1.5px solid var(--border);
+  border: 1px solid var(--border);
   border-radius: var(--r-md);
   text-align: left;
   cursor: pointer;
 }
 
 .action-tile:hover {
-  border-color: var(--blue-700);
+  border-color: var(--blue-100);
   background-color: var(--bg-subtle);
 }
 
+.action-tile:active {
+  transform: scale(0.988);
+}
+
 .tile-icon {
-  width: 50px;
-  height: 50px;
+  width: 48px;
+  height: 48px;
   border-radius: 13px;
   background-color: var(--bg-blue-tint);
   color: var(--blue-700);
@@ -532,14 +622,14 @@ select:focus-visible {
 
 .tile-title {
   margin: 0;
-  font-size: 1.12rem;
-  font-weight: 700;
+  font-size: 1.08rem;
+  font-weight: 650;
   color: var(--ink-900);
 }
 
 .tile-desc {
   margin: 2px 0 0;
-  font-size: 0.94rem;
+  font-size: 0.93rem;
   color: var(--ink-500);
 }
 
@@ -548,21 +638,21 @@ select:focus-visible {
   flex-shrink: 0;
 }
 
-/* ---------- Badges / Pills ---------- */
+/* ---------- Quiet Status Pills ---------- */
 .badge {
   display: inline-flex;
   align-items: center;
   gap: 5px;
   padding: 4px 10px;
   border-radius: 999px;
-  font-size: 0.82rem;
-  font-weight: 700;
+  font-size: 0.8rem;
+  font-weight: 600;
   white-space: nowrap;
 }
 
 .badge-blue {
   background-color: var(--bg-blue-tint);
-  color: var(--blue-700);
+  color: var(--blue-800);
   border: 1px solid var(--blue-100);
 }
 
@@ -595,7 +685,7 @@ select:focus-visible {
   background-color: var(--bg-subtle);
   border: 1px solid var(--border);
   border-radius: var(--r-sm);
-  padding: 12px 14px;
+  padding: 13px 14px;
 }
 
 .stat-label {
@@ -607,13 +697,13 @@ select:focus-visible {
 
 .stat-value {
   margin: 4px 0 0;
-  font-size: 1.15rem;
-  font-weight: 700;
+  font-size: 1.12rem;
+  font-weight: 650;
   color: var(--ink-900);
 }
 
 .list-item {
-  padding: 15px 16px;
+  padding: 16px;
   border-bottom: 1px solid var(--border);
 }
 
@@ -630,8 +720,8 @@ select:focus-visible {
 
 .item-title {
   margin: 0;
-  font-size: 1.05rem;
-  font-weight: 700;
+  font-size: 1.03rem;
+  font-weight: 650;
   color: var(--ink-900);
 }
 
@@ -643,7 +733,7 @@ select:focus-visible {
 
 .item-note {
   margin: 6px 0 0;
-  font-size: 0.9rem;
+  font-size: 0.89rem;
   color: var(--ink-500);
 }
 
@@ -658,23 +748,27 @@ select:focus-visible {
   display: flex;
   align-items: center;
   gap: 10px;
-  min-height: 56px;
+  min-height: 54px;
   padding: 12px;
   border-radius: var(--r-sm);
   background-color: var(--bg-surface);
-  border: 1.5px solid var(--border);
-  font-size: 0.98rem;
+  border: 1px solid var(--border);
+  font-size: 0.96rem;
   font-weight: 600;
-  color: var(--ink-900);
+  color: var(--ink-700);
   text-align: left;
   cursor: pointer;
 }
 
 .choice-btn:hover,
 .choice-btn.active {
-  border-color: var(--blue-700);
+  border-color: var(--blue-600);
   background-color: var(--bg-blue-tint);
   color: var(--blue-800);
+}
+
+.choice-btn:active {
+  transform: scale(0.98);
 }
 
 /* ---------- Forms ---------- */
@@ -682,12 +776,12 @@ select:focus-visible {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  margin-bottom: 14px;
+  margin-bottom: 15px;
 }
 
 .form-label {
-  font-size: 0.96rem;
-  font-weight: 700;
+  font-size: 0.95rem;
+  font-weight: 600;
   color: var(--ink-900);
 }
 
@@ -702,7 +796,7 @@ select:focus-visible {
   width: 100%;
   min-height: 50px;
   padding: 12px 14px;
-  border: 1.5px solid var(--border-strong);
+  border: 1px solid var(--border-strong);
   border-radius: var(--r-sm);
   background-color: var(--bg-surface);
   color: var(--ink-900);
@@ -710,9 +804,9 @@ select:focus-visible {
 }
 
 .form-textarea {
-  min-height: 92px;
+  min-height: 96px;
   resize: vertical;
-  line-height: 1.5;
+  line-height: 1.55;
 }
 
 .form-input:focus,
@@ -722,7 +816,7 @@ select:focus-visible {
 
 /* ---------- Person Card Actions ---------- */
 .person-card {
-  padding: 16px;
+  padding: 17px 16px;
   border-bottom: 1px solid var(--border);
   display: flex;
   flex-direction: column;
@@ -748,15 +842,15 @@ select:focus-visible {
   background-color: var(--bg-subtle);
   border: 1px solid var(--border);
   border-radius: var(--r-sm);
-  padding: 10px 12px;
-  font-size: 0.92rem;
+  padding: 11px 13px;
+  font-size: 0.91rem;
   color: var(--ink-700);
   display: flex;
   align-items: flex-start;
-  gap: 8px;
+  gap: 9px;
 }
 
-/* ---------- Bottom Navigation (Senior-Friendly: Icon + Label) ---------- */
+/* ---------- Bottom Navigation (Minimalist & Senior-Friendly) ---------- */
 .bottom-nav {
   position: fixed;
   bottom: 0;
@@ -765,7 +859,8 @@ select:focus-visible {
   width: 100%;
   max-width: var(--shell-max);
   height: var(--nav-height);
-  background-color: var(--bg-surface);
+  background-color: rgba(251, 250, 247, 0.96);
+  backdrop-filter: blur(8px);
   border-top: 1px solid var(--border);
   display: grid;
   grid-template-columns: repeat(4, 1fr);
@@ -784,52 +879,59 @@ select:focus-visible {
   cursor: pointer;
   color: var(--ink-500);
   font-size: 0.82rem;
-  font-weight: 600;
+  font-weight: 500;
   position: relative;
 }
 
 .bottom-nav-btn:hover {
   background-color: var(--bg-subtle);
+  color: var(--ink-900);
+}
+
+.bottom-nav-btn:active {
+  transform: scale(0.96);
 }
 
 .bottom-nav-btn.active {
   color: var(--blue-700);
+  font-weight: 650;
 }
 
 .bottom-nav-btn.active::before {
   content: "";
   position: absolute;
   top: 0;
-  left: 20%;
-  right: 20%;
-  height: 3px;
+  left: 24%;
+  right: 24%;
+  height: 2.5px;
   background-color: var(--blue-700);
   border-radius: 0 0 3px 3px;
+  animation: calmFade 220ms var(--ease-calm) both;
 }
 
 .nav-count {
   position: absolute;
-  top: 6px;
+  top: 7px;
   right: calc(50% - 22px);
   min-width: 18px;
   height: 18px;
   padding: 0 5px;
   border-radius: 999px;
   background-color: var(--blue-700);
-  color: #ffffff;
+  color: #f7f9fb;
   font-size: 0.72rem;
-  font-weight: 700;
+  font-weight: 650;
   display: flex;
   align-items: center;
   justify-content: center;
 }
 
-/* ---------- Footnote ---------- */
+/* ---------- Footnote & Alert ---------- */
 .footnote {
   margin: 0;
   font-size: 0.88rem;
   color: var(--ink-500);
-  line-height: 1.45;
+  line-height: 1.5;
   text-align: center;
 }
 
@@ -837,12 +939,12 @@ select:focus-visible {
   display: flex;
   align-items: center;
   gap: 8px;
-  font-weight: 700;
-  font-size: 1rem;
+  font-weight: 650;
+  font-size: 0.99rem;
   margin-bottom: 4px;
 }
 
 .alert-body {
   margin: 0;
-  font-size: 0.96rem;
+  font-size: 0.95rem;
 }
