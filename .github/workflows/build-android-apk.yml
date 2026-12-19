@@ -9,6 +9,9 @@ on:
       - ".github/workflows/build-android-apk.yml"
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build-apk:
     name: Build Care Circle Debug APK
@@ -62,3 +65,17 @@ jobs:
           name: care-circle-android-apk
           path: care-circle-debug.apk
           retention-days: 30
+
+      - name: Publish APK to GitHub Releases
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest
+          name: Care Circle Android APK (Latest)
+          body: |
+            Download `care-circle-debug.apk` below and install it on any Android device.
+            Built automatically from commit `${{ github.sha }}`.
+          prerelease: false
+          make_latest: "true"
+          files: care-circle-debug.apk
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
