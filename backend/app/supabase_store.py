@@ -5,7 +5,7 @@ Uses SUPABASE_SERVICE_ROLE_KEY strictly on the server side so RLS stays locked
 down and sensitive medical data is never exposed to public client keys.
 """
 
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 import uuid
 from typing import Any
 
@@ -13,6 +13,9 @@ import httpx
 
 from .models import (
     PHARMACY_ORDER_TRANSITIONS,
+    Appointment,
+    AppointmentCreate,
+    AppointmentUpdate,
     AuthorisedPerson,
     AuthorisedPersonCreate,
     CareRequest,
@@ -20,6 +23,12 @@ from .models import (
     CheckIn,
     CheckInCreate,
     MedicalHistory,
+    Medication,
+    MedicationCreate,
+    MedicationLog,
+    MedicationLogCreate,
+    MedicationUpdate,
+    MedicationWithStatus,
     NotificationItem,
     Pharmacy,
     PharmacyOrder,
@@ -105,12 +114,27 @@ class SupabaseStore:
 
     def __init__(self, url: str, service_role_key: str) -> None:
         self.base_url = f"{url.rstrip('/')}/rest/v1"
-        self.headers = {
+        headers = {
             "apikey": service_role_key,
-            "Authorization": f"Bearer {service_role_key}",
             "Content-Type": "application/json",
             "Prefer": "return=representation",
         }
+        # New opaque sb_secret_ keys belong only in apikey; legacy JWT keys also use Bearer.
+        if not service_role_key.startswith("sb_"):
+            headers["Authorization"] = f"Bearer {service_role_key}"
+        self.headers = headers
+        self._fallback_mem: Any = None
+        self.pending_migrations: set[str] = set()
+
+    def _get_fallback_mem(self) -> Any:
+        if self._fallback_mem is None:
+            from .store import CareCircleStore
+
+            self._fallback_mem = CareCircleStore()
+        return self._fallback_mem
+
+    def _is_missing_table_error(self, exc: httpx.HTTPStatusError) -> bool:
+        return exc.response.status_code == 404
 
     def _request(
         self,
@@ -494,6 +518,18 @@ class SupabaseStore:
             created_at=str(r["created_at"]),
         )
 
+    def mark_all_notifications_read(self, role: UserRole | None = None) -> int:
+        params: dict[str, str] = {"read": "eq.false"}
+        if role is not None:
+            params["target_role"] = f"eq.{role}"
+        rows = self._request(
+            "PATCH",
+            "notifications",
+            params=params,
+            json_body={"read": True},
+        )
+        return len(rows) if isinstance(rows, list) else 0
+
     def reset_seed_data(self) -> None:
         raise NotImplementedError("Reset demo data is disabled when connected to Supabase.")
 
@@ -635,3 +671,457 @@ class SupabaseStore:
             message=f"{updated.pharmacy_name}: {status_note}",
         )
         return updated
+
+    # ---------- Phase 2: Medications & Logs (with graceful migration fallback) ----------
+    def list_medications(
+        self,
+        patient_id: str = "older_adult",
+        log_date: str | None = None,
+    ) -> list[MedicationWithStatus]:
+        target_date = log_date or datetime.now().strftime("%Y-%m-%d")
+        try:
+            med_rows = self._request(
+                "GET",
+                "medications",
+                params={"patient_id": f"eq.{patient_id}", "active": "eq.true", "order": "schedule_time.asc"},
+            )
+            log_rows = self._request(
+                "GET",
+                "medication_logs",
+                params={"patient_id": f"eq.{patient_id}", "log_date": f"eq.{target_date}"},
+            )
+            self.pending_migrations.discard("medications")
+        except httpx.HTTPStatusError as exc:
+            if self._is_missing_table_error(exc):
+                self.pending_migrations.add("medications")
+                return self._get_fallback_mem().list_medications(patient_id=patient_id, log_date=log_date)
+            raise
+
+        logs_by_med = {r["medication_id"]: r for r in log_rows}
+        result: list[MedicationWithStatus] = []
+        for r in med_rows:
+            log = logs_by_med.get(r["id"])
+            result.append(
+                MedicationWithStatus(
+                    id=r["id"],
+                    patient_id=r["patient_id"],
+                    name=r["name"],
+                    dosage=r["dosage"],
+                    frequency=r["frequency"],
+                    schedule_time=r["schedule_time"],
+                    schedule_label=r["schedule_label"],
+                    purpose=r.get("purpose") or "",
+                    instructions=r.get("instructions") or "",
+                    is_critical=bool(r.get("is_critical", True)),
+                    prescribed_by=r.get("prescribed_by") or "",
+                    active=bool(r.get("active", True)),
+                    created_at=str(r["created_at"]),
+                    updated_at=str(r["updated_at"]),
+                    today_status=log["status"] if log else "pending",
+                    today_log_id=log["id"] if log else None,
+                    taken_at=str(log["taken_at"]) if log and log.get("taken_at") else None,
+                )
+            )
+        return result
+
+    def get_medication(self, med_id: str) -> Medication | None:
+        try:
+            rows = self._request("GET", "medications", params={"id": f"eq.{med_id}"})
+        except httpx.HTTPStatusError as exc:
+            if self._is_missing_table_error(exc):
+                self.pending_migrations.add("medications")
+                return self._get_fallback_mem().get_medication(med_id)
+            raise
+        if not rows:
+            return None
+        r = rows[0]
+        return Medication(
+            id=r["id"],
+            patient_id=r["patient_id"],
+            name=r["name"],
+            dosage=r["dosage"],
+            frequency=r["frequency"],
+            schedule_time=r["schedule_time"],
+            schedule_label=r["schedule_label"],
+            purpose=r.get("purpose") or "",
+            instructions=r.get("instructions") or "",
+            is_critical=bool(r.get("is_critical", True)),
+            prescribed_by=r.get("prescribed_by") or "",
+            active=bool(r.get("active", True)),
+            created_at=str(r["created_at"]),
+            updated_at=str(r["updated_at"]),
+        )
+
+    def create_medication(self, payload: MedicationCreate) -> Medication:
+        now = utc_now_iso()
+        body = {
+            "id": f"med-{uuid.uuid4().hex[:8]}",
+            "patient_id": payload.patient_id,
+            "name": payload.name,
+            "dosage": payload.dosage,
+            "frequency": payload.frequency,
+            "schedule_time": payload.schedule_time,
+            "schedule_label": payload.schedule_label,
+            "purpose": payload.purpose.strip(),
+            "instructions": payload.instructions.strip(),
+            "is_critical": payload.is_critical,
+            "prescribed_by": payload.prescribed_by.strip(),
+            "active": True,
+            "created_at": now,
+            "updated_at": now,
+        }
+        try:
+            rows = self._request("POST", "medications", json_body=body)
+        except httpx.HTTPStatusError as exc:
+            if self._is_missing_table_error(exc):
+                self.pending_migrations.add("medications")
+                return self._get_fallback_mem().create_medication(payload)
+            raise
+        r = rows[0]
+        return Medication(**{**body, "created_at": str(r["created_at"]), "updated_at": str(r["updated_at"])})
+
+    def update_medication(self, med_id: str, payload: MedicationUpdate) -> Medication | None:
+        if "medications" in self.pending_migrations:
+            return self._get_fallback_mem().update_medication(med_id, payload)
+        updates = {
+            k: (v.strip() if isinstance(v, str) else v)
+            for k, v in payload.model_dump(exclude_none=True).items()
+        }
+        updates["updated_at"] = utc_now_iso()
+        try:
+            rows = self._request("PATCH", "medications", params={"id": f"eq.{med_id}"}, json_body=updates)
+        except httpx.HTTPStatusError as exc:
+            if self._is_missing_table_error(exc):
+                self.pending_migrations.add("medications")
+                return self._get_fallback_mem().update_medication(med_id, payload)
+            raise
+        if not rows:
+            return None
+        r = rows[0]
+        return Medication(
+            id=r["id"],
+            patient_id=r["patient_id"],
+            name=r["name"],
+            dosage=r["dosage"],
+            frequency=r["frequency"],
+            schedule_time=r["schedule_time"],
+            schedule_label=r["schedule_label"],
+            purpose=r.get("purpose") or "",
+            instructions=r.get("instructions") or "",
+            is_critical=bool(r.get("is_critical", True)),
+            prescribed_by=r.get("prescribed_by") or "",
+            active=bool(r.get("active", True)),
+            created_at=str(r["created_at"]),
+            updated_at=str(r["updated_at"]),
+        )
+
+    def delete_medication(self, med_id: str) -> Medication | None:
+        existing = self.get_medication(med_id)
+        if not existing:
+            return None
+        if "medications" in self.pending_migrations:
+            return self._get_fallback_mem().delete_medication(med_id)
+        self._request("DELETE", "medications", params={"id": f"eq.{med_id}"})
+        return existing
+
+    def log_medication(self, med_id: str, payload: MedicationLogCreate) -> MedicationLog | None:
+        med = self.get_medication(med_id)
+        if not med:
+            return None
+        if "medications" in self.pending_migrations:
+            return self._get_fallback_mem().log_medication(med_id, payload)
+        target_date = payload.log_date or datetime.now().strftime("%Y-%m-%d")
+        now = utc_now_iso()
+        existing_rows = self._request(
+            "GET",
+            "medication_logs",
+            params={"medication_id": f"eq.{med_id}", "log_date": f"eq.{target_date}"},
+        )
+        if existing_rows:
+            patch = {
+                "status": payload.status,
+                "taken_at": now if payload.status == "taken" else None,
+                "confirmed_by": payload.confirmed_by,
+                "note": payload.note.strip(),
+            }
+            rows = self._request(
+                "PATCH",
+                "medication_logs",
+                params={"id": f"eq.{existing_rows[0]['id']}"},
+                json_body=patch,
+            )
+            r = rows[0]
+        else:
+            body = {
+                "id": f"medlog-{uuid.uuid4().hex[:8]}",
+                "medication_id": med.id,
+                "patient_id": med.patient_id,
+                "log_date": target_date,
+                "status": payload.status,
+                "taken_at": now if payload.status == "taken" else None,
+                "confirmed_by": payload.confirmed_by,
+                "note": payload.note.strip(),
+                "caregiver_notified": False,
+                "created_at": now,
+            }
+            rows = self._request("POST", "medication_logs", json_body=body)
+            r = rows[0]
+        return MedicationLog(
+            id=r["id"],
+            medication_id=r["medication_id"],
+            patient_id=r["patient_id"],
+            log_date=r["log_date"],
+            status=r["status"],
+            taken_at=str(r["taken_at"]) if r.get("taken_at") else None,
+            confirmed_by=r.get("confirmed_by") or "Asha Mehta",
+            note=r.get("note") or "",
+            caregiver_notified=bool(r.get("caregiver_notified", False)),
+            created_at=str(r["created_at"]),
+        )
+
+    def list_medication_logs(
+        self,
+        patient_id: str = "older_adult",
+        log_date: str | None = None,
+    ) -> list[MedicationLog]:
+        params: dict[str, str] = {"patient_id": f"eq.{patient_id}", "order": "created_at.desc"}
+        if log_date:
+            params["log_date"] = f"eq.{log_date}"
+        try:
+            rows = self._request("GET", "medication_logs", params=params)
+        except httpx.HTTPStatusError as exc:
+            if self._is_missing_table_error(exc):
+                self.pending_migrations.add("medications")
+                return self._get_fallback_mem().list_medication_logs(patient_id=patient_id, log_date=log_date)
+            raise
+        return [
+            MedicationLog(
+                id=r["id"],
+                medication_id=r["medication_id"],
+                patient_id=r["patient_id"],
+                log_date=r["log_date"],
+                status=r["status"],
+                taken_at=str(r["taken_at"]) if r.get("taken_at") else None,
+                confirmed_by=r.get("confirmed_by") or "Asha Mehta",
+                note=r.get("note") or "",
+                caregiver_notified=bool(r.get("caregiver_notified", False)),
+                created_at=str(r["created_at"]),
+            )
+            for r in rows
+        ]
+
+    def check_missed_medications(self, patient_id: str = "older_adult") -> list[MedicationLog]:
+        today_str = datetime.now().strftime("%Y-%m-%d")
+        now_hhmm = datetime.now().strftime("%H:%M")
+        meds = self.list_medications(patient_id=patient_id, log_date=today_str)
+        if "medications" in self.pending_migrations:
+            missed = self._get_fallback_mem().check_missed_medications(patient_id=patient_id)
+            for log in missed:
+                med = next((m for m in meds if m.id == log.medication_id), None)
+                if med:
+                    msg = f"{med.name} ({med.dosage}) scheduled at {med.schedule_time} has not been confirmed as taken."
+                    self.add_notification("caregiver", None, "urgent", f"Missed critical medicine: {med.name}", msg)
+                    self.add_notification("family", None, "urgent", f"Missed critical medicine: {med.name}", msg)
+            return missed
+
+        newly_missed: list[MedicationLog] = []
+        for med in meds:
+            if not med.is_critical or med.today_status != "pending":
+                continue
+            if med.schedule_time <= now_hhmm:
+                log = self.log_medication(
+                    med.id,
+                    MedicationLogCreate(
+                        status="missed",
+                        log_date=today_str,
+                        confirmed_by="System Reminder",
+                        note=f"Missed {med.schedule_time} scheduled dose.",
+                    ),
+                )
+                if log:
+                    self._request(
+                        "PATCH",
+                        "medication_logs",
+                        params={"id": f"eq.{log.id}"},
+                        json_body={"caregiver_notified": True},
+                    )
+                    log.caregiver_notified = True
+                    newly_missed.append(log)
+                    msg = f"{med.name} ({med.dosage}) scheduled at {med.schedule_time} has not been confirmed as taken."
+                    self.add_notification("caregiver", None, "urgent", f"Missed critical medicine: {med.name}", msg)
+                    self.add_notification("family", None, "urgent", f"Missed critical medicine: {med.name}", msg)
+        return newly_missed
+
+    # ---------- Phase 2: Appointments ----------
+    def list_appointments(self, patient_id: str = "older_adult") -> list[Appointment]:
+        try:
+            rows = self._request(
+                "GET",
+                "appointments",
+                params={"patient_id": f"eq.{patient_id}", "order": "appointment_date.asc,appointment_time.asc"},
+            )
+            self.pending_migrations.discard("appointments")
+        except httpx.HTTPStatusError as exc:
+            if self._is_missing_table_error(exc):
+                self.pending_migrations.add("appointments")
+                return self._get_fallback_mem().list_appointments(patient_id=patient_id)
+            raise
+        return [
+            Appointment(
+                id=r["id"],
+                patient_id=r["patient_id"],
+                doctor_name=r["doctor_name"],
+                specialty=r.get("specialty") or "",
+                clinic_name=r.get("clinic_name") or "",
+                appointment_date=r["appointment_date"],
+                appointment_time=r["appointment_time"],
+                details=r.get("details") or "",
+                status=r.get("status") or "upcoming",
+                reminder_sent=bool(r.get("reminder_sent", False)),
+                created_at=str(r["created_at"]),
+                updated_at=str(r["updated_at"]),
+            )
+            for r in rows
+        ]
+
+    def get_appointment(self, appointment_id: str) -> Appointment | None:
+        try:
+            rows = self._request("GET", "appointments", params={"id": f"eq.{appointment_id}"})
+        except httpx.HTTPStatusError as exc:
+            if self._is_missing_table_error(exc):
+                self.pending_migrations.add("appointments")
+                return self._get_fallback_mem().get_appointment(appointment_id)
+            raise
+        if not rows:
+            return None
+        r = rows[0]
+        return Appointment(
+            id=r["id"],
+            patient_id=r["patient_id"],
+            doctor_name=r["doctor_name"],
+            specialty=r.get("specialty") or "",
+            clinic_name=r.get("clinic_name") or "",
+            appointment_date=r["appointment_date"],
+            appointment_time=r["appointment_time"],
+            details=r.get("details") or "",
+            status=r.get("status") or "upcoming",
+            reminder_sent=bool(r.get("reminder_sent", False)),
+            created_at=str(r["created_at"]),
+            updated_at=str(r["updated_at"]),
+        )
+
+    def create_appointment(self, payload: AppointmentCreate) -> Appointment:
+        now = utc_now_iso()
+        body = {
+            "id": f"appt-{uuid.uuid4().hex[:8]}",
+            "patient_id": payload.patient_id,
+            "doctor_name": payload.doctor_name,
+            "specialty": payload.specialty.strip(),
+            "clinic_name": payload.clinic_name.strip(),
+            "appointment_date": payload.appointment_date,
+            "appointment_time": payload.appointment_time,
+            "details": payload.details.strip(),
+            "status": "upcoming",
+            "reminder_sent": False,
+            "created_at": now,
+            "updated_at": now,
+        }
+        try:
+            rows = self._request("POST", "appointments", json_body=body)
+        except httpx.HTTPStatusError as exc:
+            if self._is_missing_table_error(exc):
+                self.pending_migrations.add("appointments")
+                appt = self._get_fallback_mem().create_appointment(payload)
+                self.add_notification(
+                    "family",
+                    None,
+                    "info",
+                    "New doctor appointment added",
+                    f"{appt.doctor_name} on {appt.appointment_date} at {appt.appointment_time}.",
+                )
+                return appt
+            raise
+        r = rows[0]
+        appt = Appointment(**{**body, "created_at": str(r["created_at"]), "updated_at": str(r["updated_at"])})
+        self.add_notification(
+            "family",
+            None,
+            "info",
+            "New doctor appointment added",
+            f"{appt.doctor_name} on {appt.appointment_date} at {appt.appointment_time}.",
+        )
+        return appt
+
+    def update_appointment(
+        self,
+        appointment_id: str,
+        payload: AppointmentUpdate,
+    ) -> Appointment | None:
+        if "appointments" in self.pending_migrations:
+            return self._get_fallback_mem().update_appointment(appointment_id, payload)
+        updates = {
+            k: (v.strip() if isinstance(v, str) else v)
+            for k, v in payload.model_dump(exclude_none=True).items()
+        }
+        updates["updated_at"] = utc_now_iso()
+        try:
+            rows = self._request("PATCH", "appointments", params={"id": f"eq.{appointment_id}"}, json_body=updates)
+        except httpx.HTTPStatusError as exc:
+            if self._is_missing_table_error(exc):
+                self.pending_migrations.add("appointments")
+                return self._get_fallback_mem().update_appointment(appointment_id, payload)
+            raise
+        if not rows:
+            return None
+        r = rows[0]
+        return Appointment(
+            id=r["id"],
+            patient_id=r["patient_id"],
+            doctor_name=r["doctor_name"],
+            specialty=r.get("specialty") or "",
+            clinic_name=r.get("clinic_name") or "",
+            appointment_date=r["appointment_date"],
+            appointment_time=r["appointment_time"],
+            details=r.get("details") or "",
+            status=r.get("status") or "upcoming",
+            reminder_sent=bool(r.get("reminder_sent", False)),
+            created_at=str(r["created_at"]),
+            updated_at=str(r["updated_at"]),
+        )
+
+    def delete_appointment(self, appointment_id: str) -> Appointment | None:
+        existing = self.get_appointment(appointment_id)
+        if not existing:
+            return None
+        if "appointments" in self.pending_migrations:
+            return self._get_fallback_mem().delete_appointment(appointment_id)
+        self._request("DELETE", "appointments", params={"id": f"eq.{appointment_id}"})
+        return existing
+
+    def check_appointment_reminders(self, patient_id: str = "older_adult") -> list[Appointment]:
+        today = datetime.now().date()
+        today_str = today.isoformat()
+        tomorrow_str = (today + timedelta(days=1)).isoformat()
+        appts = self.list_appointments(patient_id=patient_id)
+        reminded: list[Appointment] = []
+
+        for appt in appts:
+            if appt.status != "upcoming" or appt.reminder_sent:
+                continue
+            if appt.appointment_date in (today_str, tomorrow_str):
+                if "appointments" in self.pending_migrations:
+                    self._get_fallback_mem().check_appointment_reminders(patient_id=patient_id)
+                else:
+                    self._request(
+                        "PATCH",
+                        "appointments",
+                        params={"id": f"eq.{appt.id}"},
+                        json_body={"reminder_sent": True, "updated_at": utc_now_iso()},
+                    )
+                appt.reminder_sent = True
+                reminded.append(appt)
+                when_label = "today" if appt.appointment_date == today_str else "tomorrow"
+                msg = f"Appointment with {appt.doctor_name} {when_label} ({appt.appointment_date}) at {appt.appointment_time}."
+                for role in ("older_adult", "family", "caregiver"):
+                    self.add_notification(role, None, "warning", "Upcoming doctor appointment", msg)  # type: ignore[arg-type]
+        return reminded

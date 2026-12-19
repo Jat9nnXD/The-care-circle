@@ -148,6 +148,13 @@ export function markNotificationRead(notificationId) {
   });
 }
 
+export function markAllNotificationsRead(role) {
+  const qs = role ? `?role=${encodeURIComponent(role)}` : "";
+  return requestJson(`/api/notifications/read-all${qs}`, {
+    method: "POST",
+  });
+}
+
 /* ---------- Test Pharmacies ---------- */
 export function fetchPharmacies() {
   return requestJson("/api/pharmacies");
@@ -167,6 +174,87 @@ export function createPharmacyOrder(payload) {
 export function updatePharmacyOrderStatus(orderId, payload) {
   return requestJson(`/api/pharmacy-orders/${encodeURIComponent(orderId)}/status`, {
     method: "PATCH",
+    body: JSON.stringify(payload),
+  });
+}
+
+/* ---------- Medications & Logs ---------- */
+export function fetchMedications(patientId = "older_adult") {
+  return requestJson(`/api/medications?patient_id=${encodeURIComponent(patientId)}`);
+}
+
+export function createMedication(payload) {
+  return requestJson("/api/medications", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function updateMedication(medId, payload) {
+  return requestJson(`/api/medications/${encodeURIComponent(medId)}`, {
+    method: "PATCH",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function deleteMedication(medId) {
+  return requestJson(`/api/medications/${encodeURIComponent(medId)}`, {
+    method: "DELETE",
+  });
+}
+
+export function logMedication(medId, payload) {
+  return requestJson(`/api/medications/${encodeURIComponent(medId)}/log`, {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function fetchMedicationLogs(patientId = "older_adult") {
+  return requestJson(`/api/medication-logs?patient_id=${encodeURIComponent(patientId)}`);
+}
+
+export function checkMissedMedications(patientId = "older_adult") {
+  return requestJson(`/api/medications/check-missed?patient_id=${encodeURIComponent(patientId)}`, {
+    method: "POST",
+  });
+}
+
+/* ---------- Appointments ---------- */
+export function fetchAppointments(patientId = "older_adult") {
+  return requestJson(`/api/appointments?patient_id=${encodeURIComponent(patientId)}`);
+}
+
+export function createAppointment(payload) {
+  return requestJson("/api/appointments", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function updateAppointment(appointmentId, payload) {
+  return requestJson(`/api/appointments/${encodeURIComponent(appointmentId)}`, {
+    method: "PATCH",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function deleteAppointment(appointmentId) {
+  return requestJson(`/api/appointments/${encodeURIComponent(appointmentId)}`, {
+    method: "DELETE",
+  });
+}
+
+export function checkAppointmentReminders(patientId = "older_adult") {
+  return requestJson(`/api/appointments/check-reminders?patient_id=${encodeURIComponent(patientId)}`, {
+    method: "POST",
+  });
+}
+
+/* ---------- Conversational AI Care Assistant ---------- */
+export function sendAssistantChat(payload) {
+  return requestJson("/api/assistant/chat", {
+    method: "POST",
     body: JSON.stringify(payload),
   });
 }

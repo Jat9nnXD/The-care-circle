@@ -3,7 +3,12 @@ import { IconMic, IconVolume } from "./Icons";
 
 /* Real Web Speech API helpers (STT + TTS) with honest fallback messaging */
 
-export function VoiceMicButton({ onTranscript, disabled = false, label = "Speak request" }) {
+export function VoiceMicButton({
+  onTranscript,
+  disabled = false,
+  label = "Speak request",
+  lang = "en-IN",
+}) {
   const [listening, setListening] = useState(false);
   const [voiceError, setVoiceError] = useState("");
   const recognitionRef = useRef(null);
@@ -27,7 +32,7 @@ export function VoiceMicButton({ onTranscript, disabled = false, label = "Speak 
 
     setVoiceError("");
     const recognition = new SpeechRecognition();
-    recognition.lang = "en-IN";
+    recognition.lang = lang;
     recognition.interimResults = false;
     recognition.maxAlternatives = 1;
 
@@ -64,7 +69,7 @@ export function VoiceMicButton({ onTranscript, disabled = false, label = "Speak 
   );
 }
 
-export function ReadAloudButton({ text, label = "Read aloud" }) {
+export function ReadAloudButton({ text, label = "Read aloud", lang = "en-IN" }) {
   const [speaking, setSpeaking] = useState(false);
 
   function handleSpeak() {
@@ -79,7 +84,7 @@ export function ReadAloudButton({ text, label = "Read aloud" }) {
     }
 
     const utterance = new SpeechSynthesisUtterance(text);
-    utterance.lang = "en-IN";
+    utterance.lang = lang;
     utterance.rate = 0.94;
     utterance.onstart = () => setSpeaking(true);
     utterance.onend = () => setSpeaking(false);

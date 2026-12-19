@@ -9,18 +9,25 @@ Interactive API test page (Swagger UI):
     http://localhost:8000/docs
 """
 
+from collections import defaultdict
+import time
 import httpx
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from . import config, olostep_service
-from .ai_service import analyze_request
+from .ai_service import analyze_request, chat_with_assistant
 from .escalation import escalate_single_request, run_auto_escalation_check
 from .models import (
     AnalyzeRequestInput,
     AnalyzeRequestResult,
+    Appointment,
+    AppointmentCreate,
+    AppointmentUpdate,
     AssignCaregiverInput,
+    AssistantChatInput,
+    AssistantChatResult,
     AuthorisedPerson,
     AuthorisedPersonCreate,
     CareRequest,
@@ -28,7 +35,14 @@ from .models import (
     CheckIn,
     CheckInCreate,
     EscalateInput,
+    MarkAllReadResult,
     MedicalHistory,
+    Medication,
+    MedicationCreate,
+    MedicationLog,
+    MedicationLogCreate,
+    MedicationUpdate,
+    MedicationWithStatus,
     NotificationItem,
     OlostepRetrieveFormat,
     OlostepScrapeRequest,
@@ -48,16 +62,48 @@ app = FastAPI(
         "Backend API for AI-powered family care coordination. "
         "Uses Supabase Postgres when configured in .env, or in-memory fallback for local tests."
     ),
-    version="0.1.0",
+    version="1.0.0",
+    docs_url=None if config.IS_PRODUCTION else "/docs",
+    redoc_url=None if config.IS_PRODUCTION else "/redoc",
 )
 
 app.add_middleware(
     CORSMiddleware,
     allow_origins=config.ALLOWED_ORIGINS,
     allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_methods=["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
+    allow_headers=["Content-Type", "Authorization"],
 )
+
+_RATE_LIMIT_WINDOW_SEC = 60.0
+_RATE_LIMIT_MAX_REQUESTS = 40
+_rate_buckets: dict[str, list[float]] = defaultdict(list)
+
+
+def _check_rate_limit(request: Request) -> None:
+    client_ip = request.client.host if request.client else "unknown"
+    now = time.monotonic()
+    recent = [ts for ts in _rate_buckets[client_ip] if now - ts < _RATE_LIMIT_WINDOW_SEC]
+    if len(recent) >= _RATE_LIMIT_MAX_REQUESTS:
+        _rate_buckets[client_ip] = recent
+        raise HTTPException(
+            status_code=429,
+            detail="Too many requests. Please wait a moment and try again.",
+        )
+    recent.append(now)
+    _rate_buckets[client_ip] = recent
+
+
+@app.middleware("http")
+async def add_security_headers(request: Request, call_next):
+    response = await call_next(request)
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+    response.headers["Permissions-Policy"] = "camera=(), geolocation=(), microphone=(self)"
+    if request.url.path.startswith("/api/"):
+        response.headers["Cache-Control"] = "no-store"
+    return response
 
 
 @app.exception_handler(httpx.HTTPStatusError)
@@ -77,7 +123,7 @@ async def handle_upstream_http_error(_request, exc: httpx.HTTPStatusError) -> JS
 async def handle_upstream_network_error(_request, exc: httpx.RequestError) -> JSONResponse:
     return JSONResponse(
         status_code=503,
-        content={"detail": f"Could not reach Supabase database: {exc}"},
+        content={"detail": f"Could not reach database service ({type(exc).__name__})."},
     )
 
 
@@ -109,6 +155,7 @@ def health_check() -> dict[str, object]:
         "ai_mode": ai_mode,
         "escalation_timeout_minutes": config.ESCALATION_TIMEOUT_MINUTES,
         "request_count": len(store.list_requests()),
+        "pending_migrations": sorted(getattr(store, "pending_migrations", set())),
     }
 
 
@@ -173,11 +220,12 @@ def delete_authorised_person(person_id: str) -> AuthorisedPerson:
     response_model=AnalyzeRequestResult,
     tags=["AI Assistant"],
 )
-async def analyze_help_request(payload: AnalyzeRequestInput) -> AnalyzeRequestResult:
+async def analyze_help_request(payload: AnalyzeRequestInput, request: Request) -> AnalyzeRequestResult:
     """
     Understand an older adult's help request, detect missing information
     (destination / time), and return polite clarification questions.
     """
+    _check_rate_limit(request)
     return await analyze_request(payload)
 
 
@@ -389,6 +437,8 @@ def list_check_ins() -> list[CheckIn]:
     tags=["Check-Ins"],
 )
 def create_check_in(payload: CheckInCreate) -> CheckIn:
+    if not store.has_profile(payload.patient_id):
+        raise HTTPException(status_code=404, detail="Patient profile not found.")
     return store.create_check_in(payload)
 
 
@@ -403,6 +453,19 @@ def list_notifications(
     unread_only: bool = Query(default=False),
 ) -> list[NotificationItem]:
     return store.list_notifications(role=role, unread_only=unread_only)
+
+
+@app.post(
+    "/api/notifications/read-all",
+    response_model=MarkAllReadResult,
+    tags=["Notifications"],
+)
+def mark_all_notifications_read(
+    role: UserRole | None = Query(default=None),
+) -> MarkAllReadResult:
+    """Mark all unread notifications as read, optionally scoped to one role."""
+    updated_count = store.mark_all_notifications_read(role=role)
+    return MarkAllReadResult(updated_count=updated_count, role=role)
 
 
 @app.post(
@@ -454,6 +517,11 @@ def create_pharmacy_order(payload: PharmacyOrderCreate) -> PharmacyOrder:
     pharmacy = store.get_pharmacy(payload.pharmacy_id)
     if not pharmacy:
         raise HTTPException(status_code=404, detail="Selected test pharmacy not found.")
+    if payload.fulfillment == "delivery" and not pharmacy.supports_delivery:
+        raise HTTPException(
+            status_code=400,
+            detail="Selected test pharmacy does not support home delivery. Choose caregiver pickup.",
+        )
     return store.create_pharmacy_order(payload, pharmacy)
 
 
@@ -478,6 +546,162 @@ def update_pharmacy_order_status(
     if not updated:
         raise HTTPException(status_code=404, detail="Pharmacy order not found.")
     return updated
+
+
+# -------------------- Phase 2: Medications & Logs --------------------
+@app.get(
+    "/api/medications",
+    response_model=list[MedicationWithStatus],
+    tags=["Medications"],
+)
+def list_medications(
+    patient_id: str = Query(default="older_adult"),
+    log_date: str | None = Query(default=None),
+) -> list[MedicationWithStatus]:
+    return store.list_medications(patient_id=patient_id, log_date=log_date)
+
+
+@app.post(
+    "/api/medications",
+    response_model=Medication,
+    status_code=201,
+    tags=["Medications"],
+)
+def create_medication(payload: MedicationCreate) -> Medication:
+    if not store.has_profile(payload.patient_id):
+        raise HTTPException(status_code=404, detail="Patient profile not found.")
+    return store.create_medication(payload)
+
+
+@app.patch(
+    "/api/medications/{med_id}",
+    response_model=Medication,
+    tags=["Medications"],
+)
+def update_medication(med_id: str, payload: MedicationUpdate) -> Medication:
+    updated = store.update_medication(med_id, payload)
+    if not updated:
+        raise HTTPException(status_code=404, detail="Medication not found.")
+    return updated
+
+
+@app.delete(
+    "/api/medications/{med_id}",
+    response_model=Medication,
+    tags=["Medications"],
+)
+def delete_medication(med_id: str) -> Medication:
+    removed = store.delete_medication(med_id)
+    if not removed:
+        raise HTTPException(status_code=404, detail="Medication not found.")
+    return removed
+
+
+@app.post(
+    "/api/medications/{med_id}/log",
+    response_model=MedicationLog,
+    tags=["Medications"],
+)
+def log_medication(med_id: str, payload: MedicationLogCreate) -> MedicationLog:
+    logged = store.log_medication(med_id, payload)
+    if not logged:
+        raise HTTPException(status_code=404, detail="Medication not found.")
+    return logged
+
+
+@app.get(
+    "/api/medication-logs",
+    response_model=list[MedicationLog],
+    tags=["Medications"],
+)
+def list_medication_logs(
+    patient_id: str = Query(default="older_adult"),
+    log_date: str | None = Query(default=None),
+) -> list[MedicationLog]:
+    return store.list_medication_logs(patient_id=patient_id, log_date=log_date)
+
+
+@app.post(
+    "/api/medications/check-missed",
+    response_model=list[MedicationLog],
+    tags=["Medications"],
+)
+def check_missed_medications(
+    patient_id: str = Query(default="older_adult"),
+) -> list[MedicationLog]:
+    return store.check_missed_medications(patient_id=patient_id)
+
+
+# -------------------- Phase 2: Appointments --------------------
+@app.get(
+    "/api/appointments",
+    response_model=list[Appointment],
+    tags=["Appointments"],
+)
+def list_appointments(
+    patient_id: str = Query(default="older_adult"),
+) -> list[Appointment]:
+    return store.list_appointments(patient_id=patient_id)
+
+
+@app.post(
+    "/api/appointments",
+    response_model=Appointment,
+    status_code=201,
+    tags=["Appointments"],
+)
+def create_appointment(payload: AppointmentCreate) -> Appointment:
+    if not store.has_profile(payload.patient_id):
+        raise HTTPException(status_code=404, detail="Patient profile not found.")
+    return store.create_appointment(payload)
+
+
+@app.patch(
+    "/api/appointments/{appointment_id}",
+    response_model=Appointment,
+    tags=["Appointments"],
+)
+def update_appointment(appointment_id: str, payload: AppointmentUpdate) -> Appointment:
+    updated = store.update_appointment(appointment_id, payload)
+    if not updated:
+        raise HTTPException(status_code=404, detail="Appointment not found.")
+    return updated
+
+
+@app.delete(
+    "/api/appointments/{appointment_id}",
+    response_model=Appointment,
+    tags=["Appointments"],
+)
+def delete_appointment(appointment_id: str) -> Appointment:
+    removed = store.delete_appointment(appointment_id)
+    if not removed:
+        raise HTTPException(status_code=404, detail="Appointment not found.")
+    return removed
+
+
+@app.post(
+    "/api/appointments/check-reminders",
+    response_model=list[Appointment],
+    tags=["Appointments"],
+)
+def check_appointment_reminders(
+    patient_id: str = Query(default="older_adult"),
+) -> list[Appointment]:
+    return store.check_appointment_reminders(patient_id=patient_id)
+
+
+# -------------------- Phase 2: Conversational AI Care Assistant --------------------
+@app.post(
+    "/api/assistant/chat",
+    response_model=AssistantChatResult,
+    tags=["AI Assistant"],
+)
+async def assistant_chat(payload: AssistantChatInput, request: Request) -> AssistantChatResult:
+    _check_rate_limit(request)
+    if not store.has_profile(payload.patient_id):
+        raise HTTPException(status_code=404, detail="Patient profile not found.")
+    return await chat_with_assistant(payload, store)
 
 
 # -------------------- Olostep Web Data API (Server-Side) --------------------
@@ -550,7 +774,9 @@ async def olostep_retrieve(
 # -------------------- Audit Helper --------------------
 @app.post("/api/admin/reset-demo-data", tags=["Audit / Dev"])
 def reset_demo_data() -> dict[str, str]:
-    """Reset in-memory seed data during manual testing (disabled on Supabase)."""
+    """Reset in-memory seed data during manual testing (disabled in production or on Supabase)."""
+    if config.IS_PRODUCTION or not config.ENABLE_DEV_RESET:
+        raise HTTPException(status_code=403, detail="Demo reset is disabled in production.")
     try:
         store.reset_seed_data()
     except NotImplementedError as exc:

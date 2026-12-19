@@ -212,6 +212,11 @@ class NotificationItem(BaseModel):
     created_at: str
 
 
+class MarkAllReadResult(BaseModel):
+    updated_count: int
+    role: Optional[UserRole] = None
+
+
 class Pharmacy(BaseModel):
     id: str
     name: str
@@ -287,3 +292,150 @@ class OlostepScrapeRequest(BaseModel):
         if not (cleaned.startswith("https://") or cleaned.startswith("http://")):
             raise ValueError("url_to_scrape must start with http:// or https://.")
         return cleaned
+
+
+# -------------------- Phase 2: Medication Management --------------------
+MedicationLogStatus = Literal["taken", "missed", "skipped"]
+
+
+class Medication(BaseModel):
+    id: str
+    patient_id: str
+    name: str
+    dosage: str
+    frequency: str
+    schedule_time: str
+    schedule_label: str
+    purpose: str = ""
+    instructions: str = ""
+    is_critical: bool = True
+    prescribed_by: str = ""
+    active: bool = True
+    created_at: str
+    updated_at: str
+
+
+class MedicationWithStatus(Medication):
+    today_status: Literal["pending", "taken", "missed", "skipped"] = "pending"
+    today_log_id: Optional[str] = None
+    taken_at: Optional[str] = None
+
+
+class MedicationCreate(BaseModel):
+    patient_id: str = Field(default="older_adult", max_length=40)
+    name: str = Field(min_length=2, max_length=120)
+    dosage: str = Field(min_length=1, max_length=80)
+    frequency: str = Field(min_length=2, max_length=80)
+    schedule_time: str = Field(min_length=4, max_length=10, description="24h HH:MM e.g. 08:00")
+    schedule_label: str = Field(min_length=2, max_length=120)
+    purpose: str = Field(default="", max_length=160)
+    instructions: str = Field(default="", max_length=300)
+    is_critical: bool = True
+    prescribed_by: str = Field(default="Dr. Arvind Kulkarni", max_length=100)
+
+    _strip_med = field_validator("name", "dosage", "frequency", "schedule_time", "schedule_label")(
+        _clean_text
+    )
+
+
+class MedicationUpdate(BaseModel):
+    name: Optional[str] = Field(default=None, min_length=2, max_length=120)
+    dosage: Optional[str] = Field(default=None, min_length=1, max_length=80)
+    frequency: Optional[str] = Field(default=None, min_length=2, max_length=80)
+    schedule_time: Optional[str] = Field(default=None, min_length=4, max_length=10)
+    schedule_label: Optional[str] = Field(default=None, min_length=2, max_length=120)
+    purpose: Optional[str] = Field(default=None, max_length=160)
+    instructions: Optional[str] = Field(default=None, max_length=300)
+    is_critical: Optional[bool] = None
+    active: Optional[bool] = None
+
+
+class MedicationLog(BaseModel):
+    id: str
+    medication_id: str
+    patient_id: str
+    log_date: str
+    status: MedicationLogStatus
+    taken_at: Optional[str] = None
+    confirmed_by: str = "Asha Mehta"
+    note: str = ""
+    caregiver_notified: bool = False
+    created_at: str
+
+
+class MedicationLogCreate(BaseModel):
+    status: MedicationLogStatus = "taken"
+    log_date: Optional[str] = Field(default=None, max_length=20)
+    confirmed_by: str = Field(default="Asha Mehta", min_length=2, max_length=80)
+    note: str = Field(default="", max_length=240)
+
+
+# -------------------- Phase 2: Appointment Management --------------------
+AppointmentStatus = Literal["upcoming", "completed", "cancelled"]
+
+
+class Appointment(BaseModel):
+    id: str
+    patient_id: str
+    doctor_name: str
+    specialty: str = ""
+    clinic_name: str = ""
+    appointment_date: str
+    appointment_time: str
+    details: str = ""
+    status: AppointmentStatus = "upcoming"
+    reminder_sent: bool = False
+    created_at: str
+    updated_at: str
+
+
+class AppointmentCreate(BaseModel):
+    patient_id: str = Field(default="older_adult", max_length=40)
+    doctor_name: str = Field(min_length=2, max_length=100)
+    specialty: str = Field(default="", max_length=80)
+    clinic_name: str = Field(default="", max_length=120)
+    appointment_date: str = Field(min_length=8, max_length=20)
+    appointment_time: str = Field(min_length=4, max_length=20)
+    details: str = Field(default="", max_length=400)
+
+    _strip_appt = field_validator("doctor_name", "appointment_date", "appointment_time")(
+        _clean_text
+    )
+
+
+class AppointmentUpdate(BaseModel):
+    doctor_name: Optional[str] = Field(default=None, min_length=2, max_length=100)
+    specialty: Optional[str] = Field(default=None, max_length=80)
+    clinic_name: Optional[str] = Field(default=None, max_length=120)
+    appointment_date: Optional[str] = Field(default=None, min_length=8, max_length=20)
+    appointment_time: Optional[str] = Field(default=None, min_length=4, max_length=20)
+    details: Optional[str] = Field(default=None, max_length=400)
+    status: Optional[AppointmentStatus] = None
+
+
+# -------------------- Phase 2: Conversational AI Care Assistant --------------------
+class AssistantHistoryMessage(BaseModel):
+    role: Literal["user", "assistant"]
+    content: str = Field(min_length=1, max_length=1500)
+
+
+class AssistantChatInput(BaseModel):
+    message: str = Field(min_length=1, max_length=1000)
+    patient_id: str = Field(default="older_adult", max_length=40)
+    language: Literal["auto", "hi-IN", "en-IN"] = "auto"
+    history: list[AssistantHistoryMessage] = Field(default_factory=list, max_length=12)
+
+    @field_validator("message")
+    @classmethod
+    def check_message(cls, value: str) -> str:
+        return _clean_text(value)
+
+
+class AssistantChatResult(BaseModel):
+    reply: str
+    language_used: Literal["hi-IN", "en-IN"]
+    source: Literal["gemini", "openai", "fallback"]
+    escalated: bool = False
+    escalation_message: Optional[str] = None
+    suggested_tab: Optional[Literal["home", "medications", "search", "appointments", "assistant"]] = None
+    safety_note: str

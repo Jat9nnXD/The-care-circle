@@ -1,6 +1,6 @@
 # The Care Circle — Backend API
 
-FastAPI backend built for easy manual testing first, then ready to connect to **Supabase (Postgres)** by replacing only `app/store.py`.
+FastAPI backend connected to **Supabase (Postgres)** via `app/supabase_store.py` (with automatic in-memory fallback via `app/store.py` when Supabase env vars are not set).
 
 ## 1. Run Locally (Windows PowerShell)
 
@@ -11,31 +11,46 @@ Open PowerShell inside `backend/`:
 uvicorn app.main:app --reload --port 8000
 ```
 
-## 2. Easy Manual Testing (No Postman Needed!)
+## 2. Interactive Docs & Health Check
 
-Open your browser to:
+- **Swagger UI:** http://localhost:8000/docs
+- **Health Check:** http://localhost:8000/health (confirms `storage_mode`, `supabase_configured`, `olostep_configured`, and `ai_mode`)
 
-- **Swagger UI (Click & Test Every Endpoint):** http://localhost:8000/docs
-- **Quick Health Check:** http://localhost:8000/health
+## 3. API Overview
 
-## 3. Recommended Manual Test Order
+- **Profiles & Medical History:** `GET /api/profiles`, `GET /api/medical-history/{patient_id}`
+- **Authorised People:** `GET/POST /api/authorised-people`, `DELETE /api/authorised-people/{person_id}`
+- **AI Request Analyzer:** `POST /api/requests/analyze` (Gemini / OpenAI / rule-based fallback)
+- **Care Requests & Escalation:**
+  - `GET/POST /api/requests`, `GET /api/requests/{request_id}`
+  - `PATCH /api/requests/{request_id}/assign`, `PATCH /api/requests/{request_id}/status`
+  - `POST /api/requests/{request_id}/escalate`, `POST /api/escalation/check`
+- **Daily Check-Ins:** `GET/POST /api/check-ins` (validates `patient_id` exists)
+- **Notifications:**
+  - `GET /api/notifications?role=&unread_only=`
+  - `POST /api/notifications/{notification_id}/read`
+  - `POST /api/notifications/read-all?role=` (batch mark-all-read)
+- **Test Pharmacies & Orders (Demo):**
+  - `GET /api/pharmacies`, `GET/POST /api/pharmacy-orders`
+  - `PATCH /api/pharmacy-orders/{order_id}/status` (enforces valid lifecycle transitions)
+- **Olostep Web Data (server-side):** `POST /api/olostep/scrapes`, `GET /api/olostep/scrapes/{scrape_id}`, `GET /api/olostep/retrieve`
+- **Dev Reset (in-memory only):** `POST /api/admin/reset-demo-data`
 
-1. `GET /health` — confirm `ok: true` and see active `ai_mode`.
-2. `GET /api/profiles` — verify Older Adult, Family Member, and Caregiver profiles.
-3. `GET /api/medical-history/older_adult` — inspect medical history, allergies, and medicines.
-4. `GET /api/authorised-people` — check trusted contacts, then test `POST /api/authorised-people`.
-5. `POST /api/requests/analyze` with:
-   ```json
-   { "text": "I need an auto to go to the hospital." }
-   ```
-   Verify it flags missing `destination` and `preferred_time` and asks polite questions.
-6. `POST /api/requests` with `confirmed_by_user: false` (should reject with `400`), then `true` (creates task with `201`).
-7. `PATCH /api/requests/{id}/assign` with `person_id: "p3"` (Priya Sharma).
-8. `PATCH /api/requests/{id}/status` with `action: "accept"`, then `action: "complete"`.
-9. `GET /api/notifications?role=older_adult` — confirm the older adult received updates!
-10. `POST /api/admin/reset-demo-data` — reset everything cleanly anytime.
+## 4. Environment Setup
 
-## 4. Optional AI API Key Setup
+Copy `.env.example` to `.env` (never commit `.env`):
 
-Copy `.env.example` to `.env` and add either `GEMINI_API_KEY` or `OPENAI_API_KEY`.
-If no key is set, the backend automatically uses the built-in rule-based analyzer so your demo still works offline.
+- `SUPABASE_URL` & `SUPABASE_SERVICE_ROLE_KEY` — enables Supabase Postgres (`app/supabase_store.py`). Both new `sb_secret_...` keys (`apikey` header only) and legacy `service_role` JWTs are supported.
+- `GEMINI_API_KEY` or `OPENAI_API_KEY` *(optional)* — otherwise uses the built-in rule-based analyzer.
+- `OLOSTEP_API_KEY` *(optional)* — enables server-side Olostep endpoints.
+
+Database schema (including RLS and least-privilege `service_role` grants) lives in `backend/supabase_schema.sql`.
+
+## 5. Run Automated Tests & Checks
+
+```powershell
+cd backend
+.\venv\Scripts\python.exe -W error -m compileall -q app
+.\venv\Scripts\python.exe -m unittest discover -s tests -v
+```
+Tests run against an isolated in-memory `CareCircleStore` and never mutate live Supabase data.

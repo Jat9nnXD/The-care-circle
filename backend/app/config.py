@@ -21,6 +21,13 @@ ALLOWED_ORIGINS: list[str] = _parse_origins(
     )
 )
 
+APP_ENV: str = os.getenv("APP_ENV", "development").strip().lower()
+IS_PRODUCTION: bool = APP_ENV == "production"
+ENABLE_DEV_RESET: bool = (
+    os.getenv("ENABLE_DEV_RESET", "false" if IS_PRODUCTION else "true").strip().lower()
+    in ("1", "true", "yes")
+)
+
 AI_PROVIDER: str = os.getenv("AI_PROVIDER", "auto").strip().lower()
 GEMINI_API_KEY: str = os.getenv("GEMINI_API_KEY", "").strip()
 GEMINI_MODEL: str = os.getenv("GEMINI_MODEL", "gemini-2.0-flash").strip()

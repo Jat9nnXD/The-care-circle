@@ -4,33 +4,49 @@ import LoginPage from "./pages/LoginPage";
 import OlderAdultView from "./components/OlderAdultView";
 import FamilyView from "./components/FamilyView";
 import CaregiverView from "./components/CaregiverView";
+import CareMedicationView from "./components/CareMedicationView";
+import SearchView from "./components/SearchView";
+import AppointmentsView from "./components/AppointmentsView";
+import TalkToCareCircleView from "./components/TalkToCareCircleView";
 import {
   IconBell,
-  IconClipboard,
-  IconHelp,
+  IconCalendar,
   IconHome,
   IconMedical,
-  IconPeople,
-  IconStore,
+  IconMic,
+  IconSearch,
 } from "./components/Icons";
 import {
   addAuthorisedPerson,
   analyzeCareRequest,
   assignCaregiver,
+  checkAppointmentReminders,
+  checkMissedMedications,
+  createAppointment,
   createCareRequest,
   createCheckIn,
+  createMedication,
   createPharmacyOrder,
+  deleteAppointment,
   deleteAuthorisedPerson,
+  deleteMedication,
   escalateCareRequest,
+  fetchAppointments,
   fetchAuthorisedPeople,
   fetchCheckIns,
   fetchMedicalHistory,
+  fetchMedicationLogs,
+  fetchMedications,
   fetchNotifications,
   fetchPharmacies,
   fetchPharmacyOrders,
   fetchRequests,
+  logMedication,
+  markAllNotificationsRead,
   markNotificationRead,
   runEscalationCheck,
+  sendAssistantChat,
+  updateAppointment,
   updateCareRequestStatus,
   updatePharmacyOrderStatus,
 } from "./api";
@@ -51,8 +67,8 @@ const NEXT_ORDER_STATUS = {
 
 const DEFAULT_TAB = {
   older_adult: "home",
-  family: "overview",
-  caregiver: "tasks",
+  family: "home",
+  caregiver: "home",
 };
 
 function buildSimulationNote(nextStatus, fulfillment) {
@@ -107,8 +123,19 @@ function localAnalyzeFallback(payload) {
   };
 }
 
+const SESSION_USER_KEY = "care_circle_active_user";
+
+function readSessionUser() {
+  try {
+    const raw = sessionStorage.getItem(SESSION_USER_KEY);
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+}
+
 export default function App() {
-  const [user, setUser] = useState(null);
+  const [user, setUser] = useState(() => readSessionUser());
   const [activeTab, setActiveTab] = useState("home");
 
   const [apiOnline, setApiOnline] = useState(true);
@@ -126,6 +153,14 @@ export default function App() {
   });
   const [pharmacies, setPharmacies] = useState(MOCK_PHARMACIES);
   const [pharmacyOrders, setPharmacyOrders] = useState([]);
+  const [medications, setMedications] = useState([]);
+  const [medicationLogs, setMedicationLogs] = useState([]);
+  const [appointments, setAppointments] = useState([]);
+  const [browserNotifPerm, setBrowserNotifPerm] = useState(() =>
+    typeof window !== "undefined" && "Notification" in window
+      ? window.Notification.permission
+      : "unsupported"
+  );
   const [updatingOrderId, setUpdatingOrderId] = useState(null);
   const [pharmacyOrderErrors, setPharmacyOrderErrors] = useState({});
   const syncInFlightRef = useRef(null);
@@ -145,6 +180,9 @@ export default function App() {
           checkRes,
           pharmRes,
           orderRes,
+          medsRes,
+          medLogsRes,
+          apptRes,
           nOld,
           nFam,
           nCare,
@@ -155,6 +193,9 @@ export default function App() {
           fetchCheckIns(),
           fetchPharmacies(),
           fetchPharmacyOrders(),
+          fetchMedications("older_adult"),
+          fetchMedicationLogs("older_adult"),
+          fetchAppointments("older_adult"),
           fetchNotifications("older_adult"),
           fetchNotifications("family"),
           fetchNotifications("caregiver"),
@@ -166,6 +207,9 @@ export default function App() {
         setCheckIns(Array.isArray(checkRes) ? checkRes : []);
         if (Array.isArray(pharmRes) && pharmRes.length > 0) setPharmacies(pharmRes);
         setPharmacyOrders(Array.isArray(orderRes) ? orderRes : []);
+        setMedications(Array.isArray(medsRes) ? medsRes : []);
+        setMedicationLogs(Array.isArray(medLogsRes) ? medLogsRes : []);
+        setAppointments(Array.isArray(apptRes) ? apptRes : []);
         setNotificationsByRole({
           older_adult: Array.isArray(nOld) ? nOld : [],
           family: Array.isArray(nFam) ? nFam : [],
@@ -212,13 +256,32 @@ export default function App() {
 
   function handleLogin(profile) {
     setUser(profile);
+    try {
+      sessionStorage.setItem(SESSION_USER_KEY, JSON.stringify(profile));
+    } catch {
+      // Ignore storage quota errors
+    }
     setActiveTab(DEFAULT_TAB[profile.id] || "home");
     syncAll({ quiet: true });
   }
 
   function handleSwitchUser(profile) {
     setUser(profile);
+    try {
+      sessionStorage.setItem(SESSION_USER_KEY, JSON.stringify(profile));
+    } catch {
+      // Ignore storage quota errors
+    }
     setActiveTab(DEFAULT_TAB[profile.id] || "home");
+  }
+
+  function handleLogout() {
+    setUser(null);
+    try {
+      sessionStorage.removeItem(SESSION_USER_KEY);
+    } catch {
+      // Ignore storage errors
+    }
   }
 
   /* ---------- Actions wired to live FastAPI backend ---------- */
@@ -369,26 +432,15 @@ export default function App() {
     const unread = (notificationsByRole[role] || []).filter((n) => !n.read);
     if (unread.length === 0) return;
 
-    const results = await Promise.allSettled(
-      unread.map((item) => markNotificationRead(item.id))
-    );
-
-    const httpFailure = results.find(
-      (res) => res.status === "rejected" && res.reason?.status
-    );
-    const hasNetworkFailure = results.some(
-      (res) => res.status === "rejected" && !res.reason?.status
-    );
-    const anySucceeded = results.some((res) => res.status === "fulfilled");
-
-    if (httpFailure) {
-      if (anySucceeded) {
-        await syncAll({ quiet: true });
-      }
-      throw httpFailure.reason;
-    }
-
-    if (hasNetworkFailure) {
+    try {
+      await markAllNotificationsRead(role);
+      setApiOnline(true);
+      setNotificationsByRole((prev) => ({
+        ...prev,
+        [role]: (prev[role] || []).map((item) => ({ ...item, read: true })),
+      }));
+    } catch (error) {
+      if (error?.status) throw error;
       setApiOnline(false);
       setNotificationsByRole((prev) => ({
         ...prev,
@@ -397,8 +449,7 @@ export default function App() {
       return;
     }
 
-    setApiOnline(true);
-    await syncAll({ quiet: true });
+    syncAll({ quiet: true });
   }
 
   async function handleAddAuthorisedPerson(payload) {
@@ -511,130 +562,223 @@ export default function App() {
     }
   }
 
+  /* ---------- Phase 2: Medications, Appointments & Assistant Handlers ---------- */
+  async function handleLogMedication(medId, payload) {
+    const logged = await logMedication(medId, payload);
+    setApiOnline(true);
+    await syncAll({ quiet: true });
+    return logged;
+  }
+
+  async function handleCreateMedication(payload) {
+    const created = await createMedication(payload);
+    setApiOnline(true);
+    await syncAll({ quiet: true });
+    return created;
+  }
+
+  async function handleDeleteMedication(medId) {
+    await deleteMedication(medId);
+    setApiOnline(true);
+    await syncAll({ quiet: true });
+  }
+
+  async function handleCheckMissedMedications() {
+    const missed = await checkMissedMedications("older_adult");
+    setApiOnline(true);
+    await syncAll({ quiet: true });
+    return missed;
+  }
+
+  async function handleCreateAppointment(payload) {
+    const created = await createAppointment(payload);
+    setApiOnline(true);
+    await syncAll({ quiet: true });
+    return created;
+  }
+
+  async function handleUpdateAppointment(appointmentId, payload) {
+    const updated = await updateAppointment(appointmentId, payload);
+    setApiOnline(true);
+    await syncAll({ quiet: true });
+    return updated;
+  }
+
+  async function handleDeleteAppointment(appointmentId) {
+    await deleteAppointment(appointmentId);
+    setApiOnline(true);
+    await syncAll({ quiet: true });
+  }
+
+  async function handleCheckAppointmentReminders() {
+    const reminded = await checkAppointmentReminders("older_adult");
+    setApiOnline(true);
+    await syncAll({ quiet: true });
+    return reminded;
+  }
+
+  async function handleSendAssistantChat(payload) {
+    const result = await sendAssistantChat(payload);
+    setApiOnline(true);
+    if (result?.escalated) {
+      syncAll({ quiet: true });
+    }
+    return result;
+  }
+
+  async function handleEnableBrowserNotifications() {
+    if (typeof window === "undefined" || !("Notification" in window)) return;
+    const perm = await window.Notification.requestPermission();
+    setBrowserNotifPerm(perm);
+    if (perm === "granted") {
+      new window.Notification("Care Circle Reminders Enabled", {
+        body: "You will receive browser alerts for due medications and appointments.",
+      });
+    }
+  }
+
   if (!user) {
     return <LoginPage onLogin={handleLogin} />;
   }
 
-  const pendingReqCount = requests.filter((r) => r.status === "pending").length;
+  const pendingMedCount = medications.filter((m) => m.today_status !== "taken").length;
+  const upcomingApptCount = appointments.filter((a) => a.status === "upcoming").length;
   const escalatedCount = requests.filter((r) => r.status === "escalated").length;
   const activeCaregiverCount = requests.filter((r) => r.status === "assigned" || r.status === "pending" || r.status === "escalated").length;
-  const activeOrderCount = pharmacyOrders.filter((o) => o.status !== "delivered" && o.status !== "cancelled").length;
 
-  const famUnread = notificationsByRole.family.filter((n) => !n.read).length;
-  const careUnread = notificationsByRole.caregiver.filter((n) => !n.read).length;
+  const roleHomeBadge =
+    user.id === "family"
+      ? escalatedCount
+      : user.id === "caregiver"
+        ? activeCaregiverCount
+        : 0;
 
-  const navItemsByRole = {
-    older_adult: [
-      { id: "home", label: "Home", title: "Older Adult Home", icon: IconHome },
-      {
-        id: "help",
-        label: "Get Help",
-        shortLabel: "Help",
-        title: "Ask for Help",
-        icon: IconHelp,
-        badge: requests.filter((r) => r.status !== "completed").length,
-      },
-      {
-        id: "medical",
-        label: "Medical & Pharmacy",
-        shortLabel: "Medical",
-        title: "Medical History & Pharmacy",
-        icon: IconMedical,
-        badge: activeOrderCount,
-      },
-      {
-        id: "people",
-        label: "Authorised People",
-        shortLabel: "People",
-        title: "Authorised People",
-        icon: IconPeople,
-      },
-    ],
-    family: [
-      {
-        id: "overview",
-        label: "Overview",
-        title: "Family Overview",
-        icon: IconHome,
-        badge: escalatedCount,
-        badgeAlert: true,
-      },
-      {
-        id: "requests",
-        label: "Care Requests",
-        shortLabel: "Requests",
-        title: "Care Requests",
-        icon: IconClipboard,
-        badge: pendingReqCount + escalatedCount,
-      },
-      {
-        id: "alerts",
-        label: "Alerts & Check-Ins",
-        shortLabel: "Alerts",
-        title: "Alerts & Check-Ins",
-        icon: IconBell,
-        badge: famUnread,
-      },
-      {
-        id: "medical",
-        label: "Medical & Pharmacy",
-        shortLabel: "Medical",
-        title: "Medical Summary & Pharmacy",
-        icon: IconMedical,
-      },
-      {
-        id: "people",
-        label: "Authorised People",
-        shortLabel: "People",
-        title: "Authorised People",
-        icon: IconPeople,
-      },
-    ],
-    caregiver: [
-      {
-        id: "tasks",
-        label: "Task Board",
-        shortLabel: "Tasks",
-        title: "Caregiver Task Board",
-        icon: IconClipboard,
-        badge: activeCaregiverCount,
-      },
-      {
-        id: "pharmacy",
-        label: "Pharmacy Pickups",
-        shortLabel: "Pharmacy",
-        title: "Pharmacy Pickups",
-        icon: IconStore,
-        badge: activeOrderCount,
-      },
-      {
-        id: "alerts",
-        label: "Alerts",
-        title: "Caregiver Alerts",
-        icon: IconBell,
-        badge: careUnread,
-      },
-    ],
-  };
+  // Exact 5 primary navigation options in required order:
+  // 1. HOME, 2. CARE / MEDICATION, 3. SEARCH (middle), 4. APPOINTMENTS, 5. TALK TO CARE CIRCLE (prominent last)
+  const navItems = [
+    {
+      id: "home",
+      label: "Home",
+      shortLabel: "Home",
+      title: `${user.role_label || user.roleLabel || "Care Circle"} Home`,
+      icon: IconHome,
+      badge: roleHomeBadge,
+      badgeAlert: user.id === "family" && escalatedCount > 0,
+    },
+    {
+      id: "medications",
+      label: "Care / Medication",
+      shortLabel: "Care",
+      title: "Care & Medication",
+      icon: IconMedical,
+      badge: pendingMedCount,
+    },
+    {
+      id: "search",
+      label: "Search",
+      shortLabel: "Search",
+      title: "Search Care Circle",
+      icon: IconSearch,
+    },
+    {
+      id: "appointments",
+      label: "Appointments",
+      shortLabel: "Visits",
+      title: "Doctor Appointments",
+      icon: IconCalendar,
+      badge: upcomingApptCount,
+    },
+    {
+      id: "assistant",
+      label: "Talk to Care Circle",
+      shortLabel: "Talk",
+      title: "Talk to Care Circle",
+      icon: IconMic,
+      prominent: true,
+    },
+  ];
+
+  function mapLegacyTab(nextTab) {
+    if (["home", "medications", "search", "appointments", "assistant"].includes(nextTab)) {
+      setActiveTab(nextTab);
+      return;
+    }
+    if (nextTab === "medical" || nextTab === "people" || nextTab === "pharmacy") {
+      setActiveTab("medications");
+      return;
+    }
+    setActiveTab("home");
+  }
 
   return (
     <AppShell
       user={user}
-      navItems={navItemsByRole[user.id] || navItemsByRole.older_adult}
+      navItems={navItems}
       activeTab={activeTab}
       onTabChange={setActiveTab}
       onSwitchUser={handleSwitchUser}
-      onLogout={() => setUser(null)}
+      onLogout={handleLogout}
       apiOnline={apiOnline}
       refreshing={refreshing}
       lastSyncedAt={lastSyncedAt}
       onRefresh={() => syncAll({ quiet: false })}
     >
-      {user.id === "older_adult" && (
+      {/* In-app Medication & Appointment Reminder Banner */}
+      {activeTab === "home" && (pendingMedCount > 0 || upcomingApptCount > 0) && (
+        <div
+          className="panel"
+          style={{
+            marginBottom: 16,
+            display: "flex",
+            flexWrap: "wrap",
+            alignItems: "center",
+            justifyContent: "space-between",
+            gap: 12,
+            borderColor: "var(--brand)",
+            background: "var(--bg-accent-tint)",
+          }}
+          role="region"
+          aria-label="In-app care reminders"
+        >
+          <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+            <IconBell size={18} />
+            <div>
+              <p className="row-title" style={{ margin: 0 }}>
+                Today&apos;s Reminders: {pendingMedCount} pending medicine{pendingMedCount === 1 ? "" : "s"} · {upcomingApptCount} upcoming appointment{upcomingApptCount === 1 ? "" : "s"}
+              </p>
+              <p className="field-note" style={{ margin: 0 }}>
+                In-app reminders active{browserNotifPerm === "granted" ? " · Browser notifications enabled" : ""}.
+              </p>
+            </div>
+          </div>
+          <div className="row-actions">
+            {pendingMedCount > 0 && (
+              <button
+                type="button"
+                className="btn-outline-sm"
+                onClick={() => setActiveTab("medications")}
+              >
+                View Medicines
+              </button>
+            )}
+            {browserNotifPerm === "default" && (
+              <button
+                type="button"
+                className="btn-outline-sm"
+                onClick={handleEnableBrowserNotifications}
+              >
+                Enable Browser Alerts
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
+      {activeTab === "home" && user.id === "older_adult" && (
         <OlderAdultView
           user={user}
-          activeTab={activeTab}
-          onTabChange={setActiveTab}
+          activeTab="home"
+          onTabChange={mapLegacyTab}
           medical={medical}
           requests={requests}
           authorisedPeople={authorisedPeople}
@@ -657,11 +801,11 @@ export default function App() {
         />
       )}
 
-      {user.id === "family" && (
+      {activeTab === "home" && user.id === "family" && (
         <FamilyView
           user={user}
-          activeTab={activeTab}
-          onTabChange={setActiveTab}
+          activeTab="overview"
+          onTabChange={mapLegacyTab}
           medical={medical}
           requests={requests}
           authorisedPeople={authorisedPeople}
@@ -682,11 +826,11 @@ export default function App() {
         />
       )}
 
-      {user.id === "caregiver" && (
+      {activeTab === "home" && user.id === "caregiver" && (
         <CaregiverView
           user={user}
-          activeTab={activeTab}
-          onTabChange={setActiveTab}
+          activeTab="tasks"
+          onTabChange={mapLegacyTab}
           medical={medical}
           requests={requests}
           authorisedPeople={authorisedPeople}
@@ -699,6 +843,58 @@ export default function App() {
           onMarkNotificationRead={handleMarkNotificationRead}
           onMarkAllNotificationsRead={() => handleMarkAllNotificationsRead("caregiver")}
           onAdvancePharmacyOrder={handleAdvancePharmacyOrder}
+        />
+      )}
+
+      {activeTab === "medications" && (
+        <CareMedicationView
+          user={user}
+          medical={medical}
+          medications={medications}
+          medicationLogs={medicationLogs}
+          authorisedPeople={authorisedPeople}
+          pharmacies={pharmacies}
+          pharmacyOrders={pharmacyOrders}
+          pharmacyOffline={!apiOnline}
+          updatingOrderId={updatingOrderId}
+          pharmacyOrderErrors={pharmacyOrderErrors}
+          onLogMedication={handleLogMedication}
+          onCreateMedication={handleCreateMedication}
+          onDeleteMedication={handleDeleteMedication}
+          onCheckMissedMedications={handleCheckMissedMedications}
+          onAddAuthorisedPerson={handleAddAuthorisedPerson}
+          onDeleteAuthorisedPerson={handleDeleteAuthorisedPerson}
+          onPlacePharmacyOrder={handlePlacePharmacyOrder}
+          onAdvancePharmacyOrder={handleAdvancePharmacyOrder}
+        />
+      )}
+
+      {activeTab === "search" && (
+        <SearchView
+          user={user}
+          medical={medical}
+          medications={medications}
+          appointments={appointments}
+          requests={requests}
+          authorisedPeople={authorisedPeople}
+          onNavigate={setActiveTab}
+        />
+      )}
+
+      {activeTab === "appointments" && (
+        <AppointmentsView
+          appointments={appointments}
+          onCreateAppointment={handleCreateAppointment}
+          onUpdateAppointment={handleUpdateAppointment}
+          onDeleteAppointment={handleDeleteAppointment}
+          onCheckAppointmentReminders={handleCheckAppointmentReminders}
+        />
+      )}
+
+      {activeTab === "assistant" && (
+        <TalkToCareCircleView
+          onSendAssistantChat={handleSendAssistantChat}
+          onNavigate={setActiveTab}
         />
       )}
     </AppShell>

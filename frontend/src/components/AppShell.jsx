@@ -80,7 +80,7 @@ export default function AppShell({
               <button
                 key={item.id}
                 type="button"
-                className={`side-nav-btn ${isActive ? "active" : ""}`}
+                className={`side-nav-btn ${isActive ? "active" : ""} ${item.prominent ? "is-prominent" : ""}`}
                 aria-current={isActive ? "page" : undefined}
                 onClick={() => onTabChange(item.id)}
               >
@@ -287,7 +287,7 @@ export default function AppShell({
             <button
               key={item.id}
               type="button"
-              className={`bottom-nav-btn ${isActive ? "active" : ""}`}
+              className={`bottom-nav-btn ${isActive ? "active" : ""} ${item.prominent ? "is-prominent" : ""}`}
               aria-current={isActive ? "page" : undefined}
               onClick={() => onTabChange(item.id)}
             >

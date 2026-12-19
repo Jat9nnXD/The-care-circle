@@ -512,7 +512,7 @@ export default function CaregiverView({
             </span>
           </div>
 
-          <div className="filter-row" role="group" aria-label="Filter tasks by status or urgency">
+          <div className="filter-bar" role="group" aria-label="Filter tasks by status or urgency">
             {TASK_FILTER_KEYS.map((item) => {
               const isActive = taskFilter === item.id;
               return (
@@ -626,7 +626,7 @@ export default function CaregiverView({
         </div>
 
         <div className="toolbar-row">
-          <div className="filter-row" role="group" aria-label="Filter pharmacy orders">
+          <div className="filter-bar" role="group" aria-label="Filter pharmacy orders">
             {ORDER_FILTER_KEYS.map((item) => {
               const isActive = orderFilter === item.id;
               return (

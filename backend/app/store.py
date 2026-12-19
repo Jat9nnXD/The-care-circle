@@ -5,13 +5,16 @@ IMPORTANT: This layer is intentionally isolated so we can swap it to Supabase
 (Postgres) right after the audit without changing any FastAPI route handlers.
 """
 
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 import time
 import uuid
 
 from . import config
 from .models import (
     PHARMACY_ORDER_TRANSITIONS,
+    Appointment,
+    AppointmentCreate,
+    AppointmentUpdate,
     AuthorisedPerson,
     AuthorisedPersonCreate,
     CareRequest,
@@ -19,6 +22,12 @@ from .models import (
     CheckIn,
     CheckInCreate,
     MedicalHistory,
+    Medication,
+    MedicationCreate,
+    MedicationLog,
+    MedicationLogCreate,
+    MedicationUpdate,
+    MedicationWithStatus,
     NotificationItem,
     Pharmacy,
     PharmacyOrder,
@@ -31,6 +40,14 @@ from .models import (
 
 def utc_now_iso() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
+def local_today_date() -> str:
+    return datetime.now().strftime("%Y-%m-%d")
+
+
+def local_now_hhmm() -> str:
+    return datetime.now().strftime("%H:%M")
 
 
 def _make_initials(name: str) -> str:
@@ -293,6 +310,119 @@ class CareCircleStore:
             ),
         ]
         self.pharmacy_orders: list[PharmacyOrder] = []
+
+        today = datetime.now().date()
+        self.medications: list[Medication] = [
+            Medication(
+                id="med-telmisartan",
+                patient_id="older_adult",
+                name="Telmisartan 40 mg",
+                dosage="1 tablet (40 mg)",
+                frequency="Once daily",
+                schedule_time="08:00",
+                schedule_label="Morning · After breakfast",
+                purpose="Blood pressure",
+                instructions="Take with water after breakfast.",
+                is_critical=True,
+                prescribed_by="Dr. Arvind Kulkarni",
+                active=True,
+                created_at=now_iso,
+                updated_at=now_iso,
+            ),
+            Medication(
+                id="med-metformin",
+                patient_id="older_adult",
+                name="Metformin 500 mg",
+                dosage="1 tablet (500 mg)",
+                frequency="Twice daily",
+                schedule_time="08:30",
+                schedule_label="Morning & Night · With meals",
+                purpose="Blood sugar",
+                instructions="Take with breakfast and dinner.",
+                is_critical=True,
+                prescribed_by="Dr. Arvind Kulkarni",
+                active=True,
+                created_at=now_iso,
+                updated_at=now_iso,
+            ),
+            Medication(
+                id="med-calcium-d3",
+                patient_id="older_adult",
+                name="Calcium + Vitamin D3",
+                dosage="1 tablet",
+                frequency="Once daily",
+                schedule_time="13:30",
+                schedule_label="Afternoon · After lunch",
+                purpose="Bone strength",
+                instructions="Take after lunch.",
+                is_critical=False,
+                prescribed_by="Dr. Arvind Kulkarni",
+                active=True,
+                created_at=now_iso,
+                updated_at=now_iso,
+            ),
+            Medication(
+                id="med-atorvastatin",
+                patient_id="older_adult",
+                name="Atorvastatin 10 mg",
+                dosage="1 tablet (10 mg)",
+                frequency="Once daily",
+                schedule_time="21:00",
+                schedule_label="Night · Before sleep",
+                purpose="Cholesterol",
+                instructions="Take after dinner before sleep.",
+                is_critical=True,
+                prescribed_by="Dr. Arvind Kulkarni",
+                active=True,
+                created_at=now_iso,
+                updated_at=now_iso,
+            ),
+        ]
+        self.medication_logs: list[MedicationLog] = []
+        self.appointments: list[Appointment] = [
+            Appointment(
+                id="appt-1",
+                patient_id="older_adult",
+                doctor_name="Dr. Arvind Kulkarni",
+                specialty="General Medicine & Cardiology",
+                clinic_name="City Heart & Medicine Clinic",
+                appointment_date=(today + timedelta(days=1)).isoformat(),
+                appointment_time="10:30",
+                details="Routine blood pressure, HbA1c review, and medication check.",
+                status="upcoming",
+                reminder_sent=False,
+                created_at=now_iso,
+                updated_at=now_iso,
+            ),
+            Appointment(
+                id="appt-2",
+                patient_id="older_adult",
+                doctor_name="Dr. Meera Deshmukh",
+                specialty="Orthopaedics",
+                clinic_name="Bandra Bone & Joint Care",
+                appointment_date=(today + timedelta(days=6)).isoformat(),
+                appointment_time="16:00",
+                details="Knee arthritis follow-up and physiotherapy review.",
+                status="upcoming",
+                reminder_sent=False,
+                created_at=now_iso,
+                updated_at=now_iso,
+            ),
+            Appointment(
+                id="appt-3",
+                patient_id="older_adult",
+                doctor_name="Dr. Arvind Kulkarni",
+                specialty="General Medicine & Cardiology",
+                clinic_name="City Heart & Medicine Clinic",
+                appointment_date=(today - timedelta(days=18)).isoformat(),
+                appointment_time="11:00",
+                details="BP stable at 128/80. Continue current Telmisartan and Metformin.",
+                status="completed",
+                reminder_sent=True,
+                created_at=now_iso,
+                updated_at=now_iso,
+            ),
+        ]
 
     # ---------- Profiles ----------
     def list_profiles(self) -> list[Profile]:
@@ -621,6 +751,249 @@ class CareCircleStore:
             message=f"{order.pharmacy_name}: {status_note}",
         )
         return order
+
+    # ---------- Phase 2: Medications & Logs ----------
+    def list_medications(
+        self,
+        patient_id: str = "older_adult",
+        log_date: str | None = None,
+    ) -> list[MedicationWithStatus]:
+        target_date = log_date or local_today_date()
+        meds = [
+            m for m in self.medications if m.patient_id == patient_id and m.active
+        ]
+        meds.sort(key=lambda m: m.schedule_time)
+        logs_by_med = {
+            log.medication_id: log
+            for log in self.medication_logs
+            if log.patient_id == patient_id and log.log_date == target_date
+        }
+        result: list[MedicationWithStatus] = []
+        for med in meds:
+            log = logs_by_med.get(med.id)
+            result.append(
+                MedicationWithStatus(
+                    **med.model_dump(),
+                    today_status=log.status if log else "pending",
+                    today_log_id=log.id if log else None,
+                    taken_at=log.taken_at if log else None,
+                )
+            )
+        return result
+
+    def get_medication(self, med_id: str) -> Medication | None:
+        return next((m for m in self.medications if m.id == med_id), None)
+
+    def create_medication(self, payload: MedicationCreate) -> Medication:
+        now = utc_now_iso()
+        med = Medication(
+            id=f"med-{uuid.uuid4().hex[:8]}",
+            patient_id=payload.patient_id,
+            name=payload.name,
+            dosage=payload.dosage,
+            frequency=payload.frequency,
+            schedule_time=payload.schedule_time,
+            schedule_label=payload.schedule_label,
+            purpose=payload.purpose.strip(),
+            instructions=payload.instructions.strip(),
+            is_critical=payload.is_critical,
+            prescribed_by=payload.prescribed_by.strip(),
+            active=True,
+            created_at=now,
+            updated_at=now,
+        )
+        self.medications.append(med)
+        return med
+
+    def update_medication(self, med_id: str, payload: MedicationUpdate) -> Medication | None:
+        med = self.get_medication(med_id)
+        if not med:
+            return None
+        updates = payload.model_dump(exclude_none=True)
+        for key, value in updates.items():
+            setattr(med, key, value.strip() if isinstance(value, str) else value)
+        med.updated_at = utc_now_iso()
+        return med
+
+    def delete_medication(self, med_id: str) -> Medication | None:
+        med = self.get_medication(med_id)
+        if not med:
+            return None
+        self.medications = [m for m in self.medications if m.id != med_id]
+        self.medication_logs = [l for l in self.medication_logs if l.medication_id != med_id]
+        return med
+
+    def log_medication(self, med_id: str, payload: MedicationLogCreate) -> MedicationLog | None:
+        med = self.get_medication(med_id)
+        if not med:
+            return None
+        target_date = payload.log_date or local_today_date()
+        now = utc_now_iso()
+
+        existing = next(
+            (
+                l
+                for l in self.medication_logs
+                if l.medication_id == med_id and l.log_date == target_date
+            ),
+            None,
+        )
+        if existing:
+            existing.status = payload.status
+            existing.taken_at = now if payload.status == "taken" else None
+            existing.confirmed_by = payload.confirmed_by
+            existing.note = payload.note.strip()
+            return existing
+
+        log = MedicationLog(
+            id=f"medlog-{uuid.uuid4().hex[:8]}",
+            medication_id=med.id,
+            patient_id=med.patient_id,
+            log_date=target_date,
+            status=payload.status,
+            taken_at=now if payload.status == "taken" else None,
+            confirmed_by=payload.confirmed_by,
+            note=payload.note.strip(),
+            caregiver_notified=False,
+            created_at=now,
+        )
+        self.medication_logs.insert(0, log)
+        return log
+
+    def list_medication_logs(
+        self,
+        patient_id: str = "older_adult",
+        log_date: str | None = None,
+    ) -> list[MedicationLog]:
+        items = [l for l in self.medication_logs if l.patient_id == patient_id]
+        if log_date:
+            items = [l for l in items if l.log_date == log_date]
+        return items
+
+    def check_missed_medications(self, patient_id: str = "older_adult") -> list[MedicationLog]:
+        today_str = local_today_date()
+        now_hhmm = local_now_hhmm()
+        meds = self.list_medications(patient_id=patient_id, log_date=today_str)
+        newly_missed: list[MedicationLog] = []
+
+        for med in meds:
+            if not med.is_critical:
+                continue
+            if med.today_status != "pending":
+                continue
+            if med.schedule_time <= now_hhmm:
+                log = MedicationLog(
+                    id=f"medlog-{uuid.uuid4().hex[:8]}",
+                    medication_id=med.id,
+                    patient_id=patient_id,
+                    log_date=today_str,
+                    status="missed",
+                    taken_at=None,
+                    confirmed_by="System Reminder",
+                    note=f"Missed {med.schedule_time} scheduled dose.",
+                    caregiver_notified=True,
+                    created_at=utc_now_iso(),
+                )
+                self.medication_logs.insert(0, log)
+                newly_missed.append(log)
+
+                msg = f"{med.name} ({med.dosage}) scheduled at {med.schedule_time} has not been confirmed as taken."
+                self.add_notification(
+                    target_role="caregiver",
+                    request_id=None,
+                    severity="urgent",
+                    title=f"Missed critical medicine: {med.name}",
+                    message=msg,
+                )
+                self.add_notification(
+                    target_role="family",
+                    request_id=None,
+                    severity="urgent",
+                    title=f"Missed critical medicine: {med.name}",
+                    message=msg,
+                )
+        return newly_missed
+
+    # ---------- Phase 2: Appointments ----------
+    def list_appointments(self, patient_id: str = "older_adult") -> list[Appointment]:
+        items = [a for a in self.appointments if a.patient_id == patient_id]
+        items.sort(key=lambda a: (a.appointment_date, a.appointment_time))
+        return items
+
+    def get_appointment(self, appointment_id: str) -> Appointment | None:
+        return next((a for a in self.appointments if a.id == appointment_id), None)
+
+    def create_appointment(self, payload: AppointmentCreate) -> Appointment:
+        now = utc_now_iso()
+        appt = Appointment(
+            id=f"appt-{uuid.uuid4().hex[:8]}",
+            patient_id=payload.patient_id,
+            doctor_name=payload.doctor_name,
+            specialty=payload.specialty.strip(),
+            clinic_name=payload.clinic_name.strip(),
+            appointment_date=payload.appointment_date,
+            appointment_time=payload.appointment_time,
+            details=payload.details.strip(),
+            status="upcoming",
+            reminder_sent=False,
+            created_at=now,
+            updated_at=now,
+        )
+        self.appointments.append(appt)
+        self.add_notification(
+            target_role="family",
+            request_id=None,
+            severity="info",
+            title="New doctor appointment added",
+            message=f"{appt.doctor_name} on {appt.appointment_date} at {appt.appointment_time}.",
+        )
+        return appt
+
+    def update_appointment(
+        self,
+        appointment_id: str,
+        payload: AppointmentUpdate,
+    ) -> Appointment | None:
+        appt = self.get_appointment(appointment_id)
+        if not appt:
+            return None
+        updates = payload.model_dump(exclude_none=True)
+        for key, value in updates.items():
+            setattr(appt, key, value.strip() if isinstance(value, str) else value)
+        appt.updated_at = utc_now_iso()
+        return appt
+
+    def delete_appointment(self, appointment_id: str) -> Appointment | None:
+        appt = self.get_appointment(appointment_id)
+        if not appt:
+            return None
+        self.appointments = [a for a in self.appointments if a.id != appointment_id]
+        return appt
+
+    def check_appointment_reminders(self, patient_id: str = "older_adult") -> list[Appointment]:
+        today = datetime.now().date()
+        tomorrow_str = (today + timedelta(days=1)).isoformat()
+        today_str = today.isoformat()
+        reminded: list[Appointment] = []
+
+        for appt in self.appointments:
+            if appt.patient_id != patient_id or appt.status != "upcoming" or appt.reminder_sent:
+                continue
+            if appt.appointment_date in (today_str, tomorrow_str):
+                appt.reminder_sent = True
+                appt.updated_at = utc_now_iso()
+                reminded.append(appt)
+                when_label = "today" if appt.appointment_date == today_str else "tomorrow"
+                msg = f"Appointment with {appt.doctor_name} {when_label} ({appt.appointment_date}) at {appt.appointment_time}."
+                for role in ("older_adult", "family", "caregiver"):
+                    self.add_notification(
+                        target_role=role,  # type: ignore[arg-type]
+                        request_id=None,
+                        severity="warning",
+                        title="Upcoming doctor appointment",
+                        message=msg,
+                    )
+        return reminded
 
 
 if config.SUPABASE_ENABLED:

@@ -88,9 +88,9 @@ export function ActivityTimeline({
         label: req.status || "Open",
         cls: "badge-blue",
       };
-      const assignedTo = req.assigned_to || req.assignedTo || "";
+      const assignedTo = req.assigned_to || "";
       const hasAssignee = assignedTo && assignedTo !== "Not assigned yet";
-      const timestamp = req.updated_at || req.updatedAt || req.created_at || req.createdAt || "";
+      const timestamp = req.updated_at || req.created_at || "";
       const dotTone =
         req.status === "escalated"
           ? "alert"
@@ -116,7 +116,7 @@ export function ActivityTimeline({
     for (const chk of checkIns) {
       if (!chk) continue;
       const isFine = chk.state === "fine";
-      const timestamp = chk.created_at || chk.createdAt || "";
+      const timestamp = chk.created_at || "";
       merged.push({
         id: `chk-${chk.id}`,
         category: "Check-In",
@@ -143,7 +143,7 @@ export function ActivityTimeline({
           : order.fulfillment === "delivery"
             ? "Delivery"
             : null;
-      const timestamp = order.updated_at || order.updatedAt || order.created_at || order.createdAt || "";
+      const timestamp = order.updated_at || order.created_at || "";
       const dotTone =
         order.status === "cancelled"
           ? "alert"
@@ -175,7 +175,7 @@ export function ActivityTimeline({
     for (const notif of notifications) {
       if (!notif) continue;
       const severity = notif.severity || "info";
-      const timestamp = notif.created_at || notif.createdAt || "";
+      const timestamp = notif.created_at || "";
       const badgeCls =
         severity === "urgent"
           ? "badge-alert"
@@ -527,7 +527,7 @@ export function AuthorisedPeopleSection({
     <div style={{ display: "flex", flexDirection: "column", gap: 18 }}>
       <div className="section-header-row" style={{ marginBottom: 0 }}>
         <div>
-          <h2 className="page-heading">Authorised People</h2>
+          <h1 className="page-heading">Authorised People</h1>
           <p className="page-lead">
             Only these trusted contacts can receive requests, assign tasks, or view care updates.
           </p>
@@ -555,7 +555,7 @@ export function AuthorisedPeopleSection({
           <input
             type="search"
             className="search-input"
-            placeholder="Search name, relation, role, or phone..."
+            placeholder="Search people or phone..."
             aria-label="Search authorised people"
             value={searchQuery}
             onChange={(event) => setSearchQuery(event.target.value)}

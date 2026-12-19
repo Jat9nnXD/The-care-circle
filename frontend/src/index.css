@@ -431,6 +431,27 @@ select:focus-visible {
   background: var(--brand);
 }
 
+.side-nav-btn.is-prominent {
+  margin-top: 6px;
+  background: var(--brand);
+  color: #ffffff;
+  font-weight: 650;
+}
+
+.side-nav-btn.is-prominent:hover {
+  background: #283f50;
+  color: #ffffff;
+}
+
+.side-nav-btn.is-prominent.active {
+  background: #223645;
+  color: #ffffff;
+}
+
+.side-nav-btn.is-prominent.active::before {
+  background: #ffffff;
+}
+
 .side-nav-badge {
   margin-left: auto;
   min-width: 20px;
@@ -757,6 +778,24 @@ select:focus-visible {
   right: 24%;
   height: 2px;
   background: var(--brand);
+}
+
+.bottom-nav-btn.is-prominent {
+  margin: 6px 6px 8px;
+  padding: 6px 8px;
+  border-radius: var(--r-md);
+  background: var(--brand);
+  color: #ffffff;
+  font-weight: 650;
+}
+
+.bottom-nav-btn.is-prominent.active {
+  background: #223645;
+  color: #ffffff;
+}
+
+.bottom-nav-btn.is-prominent.active::before {
+  display: none;
 }
 
 .nav-count {
