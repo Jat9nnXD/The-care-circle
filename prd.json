@@ -71,8 +71,8 @@
         "Verify in browser"
       ],
       "priority": 4,
-      "passes": false,
-      "notes": ""
+      "passes": true,
+      "notes": "Rebuilt FamilyView.jsx from scratch using KpiCard, ActivityTimeline, NotificationsPanel (accepting optional onMarkAllNotificationsRead), MedicalSummaryCards, AuthorisedPeopleSection, and PharmacyOrderList with normalizeRequest/normalizeMedical (zero camelCase fallback chains, zero emojis, zero window dialogs). Overview includes 4 clickable KPI cards that jump to pre-filtered Care Requests (pending, escalated, active) or Alerts & Check-Ins using a module-scoped pendingRequestFilter handoff across AppShell's keyed <main> remounts, Action Queue with inline Caregiver Assign + Escalate + feedback banners, unified ActivityTimeline, compact Daily Check-In card, recent NotificationsPanel, and configurable Escalation Check control (2 min rule default vs Immediate (Demo)). Care Requests includes live search + 7 REQUEST_STATUS_META filter pills with counts (All, Active, Waiting, Assigned, In Progress, Escalated, Completed) + Clear filters empty state. Alerts & Check-Ins includes NotificationsPanel + searchable Check-In History. Medical & Pharmacy includes MedicalSummaryCards + filter toolbar (All, Active, Delivered) over PharmacyOrderList without duplicating TEST PHARMACY ORDERS heading. Verified: oxlint 0 warnings/errors, vite build passed, browser desktop+mobile PASS (0 console/network errors, 0 overflow)."
     },
     {
       "id": "US-005",

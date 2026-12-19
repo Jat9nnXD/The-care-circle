@@ -52,3 +52,18 @@
   - Keep search input placeholders concise (`"Search requests or place..."`) so they do not clip on `390px` mobile viewports.
   - Minor follow-up items spotted during US-003 browser QA (for US-005 / US-006): slight spacing between pharmacy name and Delivery line in `PharmacyOrderList.jsx`, `AuthorisedPeopleSection` heading level (`h2` vs `h1`), and shorter mobile placeholder in `AuthorisedPeopleSection`.
 ---
+
+## 2026-12-19 - US-004
+- Rebuilt `frontend/src/components/FamilyView.jsx` from scratch using `KpiCard`, `ActivityTimeline`, `NotificationsPanel` (accepting optional `onMarkAllNotificationsRead` for US-005), `MedicalSummaryCards`, `AuthorisedPeopleSection`, and `PharmacyOrderList`.
+- Normalized all request and medical data via `normalizeRequest` and `normalizeMedical` (zero camelCase fallback chains, zero emojis, zero `window.confirm`/`alert`/`prompt`).
+- Overview tab: 4 clickable `KpiCard`s (`Needs Assignment` -> `requests`/`pending`, `Escalated Alerts` -> `requests`/`escalated`, `Active / Assigned` -> `requests`/`active`, `Asha’s Check-In` -> `alerts`), Action Queue with inline Caregiver Assignment `<select>` + `Escalate` button and status/error banners, unified `ActivityTimeline`, compact Daily Check-In snapshot card, recent `NotificationsPanel` (`slice(0, 5)` with `View all`), and configurable Escalation Check control (`2 min rule` default calling `onRunEscalationCheck(2)` vs `Immediate (Demo)` calling `onRunEscalationCheck(0)`).
+- Care Requests tab: live search (`Search requests or caregiver...`), 7 status filter pills with live counts using `REQUEST_STATUS_META` labels (`All`, `Active`, `Waiting`, `Assigned`, `In Progress`, `Escalated`, `Completed`), empty state with `Clear filters` button, and same Escalation Check control.
+- Alerts & Check-Ins tab: `NotificationsPanel` (ready for US-005 `onMarkAllNotificationsRead`) + searchable Check-In History with `Clear search` reset.
+- Medical & Pharmacy tab: `MedicalSummaryCards` + clean filter toolbar (`All`, `Active`, `Delivered` with live counts) directly above `PharmacyOrderList` (avoiding duplicate heading above `TEST PHARMACY ORDERS`).
+- Authorised People tab: `AuthorisedPeopleSection` with `canManage` (search + `ConfirmModal` delete guard).
+- Files changed: `frontend/src/components/FamilyView.jsx`, `prd.json`, `progress.txt`.
+- **Learnings for future iterations:**
+  - `AppShell.jsx` renders `<main key={\`${user.id}-${activeTab}\`}>`, which unmounts/remounts role view components on every tab change. Any cross-tab pre-filter (like KPI card -> pre-filtered `Care Requests`) must either live in `App.jsx` or use a handoff ref/variable (`pendingRequestFilter` read in `useState` initializer and cleared in `useEffect` on arrival).
+  - On the Medical & Pharmacy tab, `PharmacyOrderList.jsx` owns the uppercase `TEST PHARMACY ORDERS` label, so render only the filter toolbar (`All`, `Active`, `Delivered` + count) above it to avoid double headings.
+  - Still open for US-005: `PharmacyOrderList.jsx` spacing between `(Test Partner)` and the truck icon + `Delivery` label, plus wiring `onMarkAllNotificationsRead` in `App.jsx`.
+---
