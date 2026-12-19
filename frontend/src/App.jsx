@@ -6,7 +6,32 @@ import {
   createPharmacyOrder,
   fetchPharmacies,
   fetchPharmacyOrders,
+  updatePharmacyOrderStatus,
 } from "./api";
+
+const NEXT_ORDER_STATUS = {
+  sent: "confirmed",
+  confirmed: "preparing",
+  preparing: "ready",
+  ready: "delivered",
+};
+
+function buildSimulationNote(nextStatus, fulfillment) {
+  switch (nextStatus) {
+    case "confirmed":
+      return "Test pharmacy confirmed your order.";
+    case "preparing":
+      return "Test pharmacy is preparing your medicines.";
+    case "ready":
+      return fulfillment === "pickup"
+        ? "Ready for caregiver pickup at the test pharmacy."
+        : "Ready for delivery from the test pharmacy.";
+    case "delivered":
+      return "Order marked delivered (demo — no real medicines delivered).";
+    default:
+      return "Order status updated (demo).";
+  }
+}
 import {
   INITIAL_AUTHORISED_PEOPLE,
   INITIAL_REQUESTS,
@@ -20,6 +45,8 @@ export default function App() {
   const [pharmacies, setPharmacies] = useState(MOCK_PHARMACIES);
   const [pharmacyOrders, setPharmacyOrders] = useState([]);
   const [pharmacyOffline, setPharmacyOffline] = useState(false);
+  const [updatingOrderId, setUpdatingOrderId] = useState(null);
+  const [pharmacyOrderErrors, setPharmacyOrderErrors] = useState({});
 
   useEffect(() => {
     let active = true;
@@ -92,6 +119,67 @@ export default function App() {
     }
   }
 
+  async function handleAdvancePharmacyOrder(order) {
+    const nextStatus = NEXT_ORDER_STATUS[order.status];
+    if (!nextStatus) return;
+
+    const note = buildSimulationNote(nextStatus, order.fulfillment);
+    setUpdatingOrderId(order.id);
+    setPharmacyOrderErrors((prev) => {
+      if (!prev[order.id]) return prev;
+      const next = { ...prev };
+      delete next[order.id];
+      return next;
+    });
+
+    const applyLocalSimulation = () => {
+      const nowIso = new Date().toISOString();
+      setPharmacyOrders((prev) =>
+        prev.map((item) =>
+          item.id === order.id
+            ? {
+                ...item,
+                status: nextStatus,
+                status_note: `${note} (offline demo simulation)`,
+                updated_at: nowIso,
+              }
+            : item
+        )
+      );
+    };
+
+    try {
+      // Orders created purely offline do not exist on the backend.
+      if (typeof order.id === "string" && order.id.startsWith("demo-order-")) {
+        applyLocalSimulation();
+        return;
+      }
+
+      const updated = await updatePharmacyOrderStatus(order.id, {
+        status: nextStatus,
+        note,
+      });
+      setPharmacyOrders((prev) =>
+        prev.map((item) => (item.id === order.id ? updated : item))
+      );
+      setPharmacyOffline(false);
+    } catch (error) {
+      // Preserve HTTP 4xx/5xx validation errors without corrupting state.
+      if (error?.status) {
+        setPharmacyOrderErrors((prev) => ({
+          ...prev,
+          [order.id]: error.message || "Could not update order status.",
+        }));
+        return;
+      }
+      // Fall back cleanly only when backend is unreachable.
+      applyLocalSimulation();
+      setPharmacyOffline(true);
+    } finally {
+      setUpdatingOrderId(null);
+    }
+  }
+
   if (!user) {
     return (
       <div className="app-shell">
@@ -112,9 +200,12 @@ export default function App() {
           pharmacies={pharmacies}
           pharmacyOrders={pharmacyOrders}
           pharmacyOffline={pharmacyOffline}
+          updatingOrderId={updatingOrderId}
+          pharmacyOrderErrors={pharmacyOrderErrors}
           onCreateRequest={handleCreateRequest}
           onAddAuthorisedPerson={handleAddAuthorisedPerson}
           onPlacePharmacyOrder={handlePlacePharmacyOrder}
+          onAdvancePharmacyOrder={handleAdvancePharmacyOrder}
         />
       ) : (
         <main className="page-content view-enter">

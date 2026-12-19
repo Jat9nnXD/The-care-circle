@@ -64,8 +64,8 @@
         "Verify in browser"
       ],
       "priority": 4,
-      "passes": false,
-      "notes": ""
+      "passes": true,
+      "notes": "Added PharmacyOrderList.jsx with honest Test Order (Demo) label, 6-status semantic pills, matched tel: Call link, medicines/fulfillment/notes/status_note/updated_at display, inline Simulate Partner Update button (active orders only), and inline error banner. Wired handleAdvancePharmacyOrder in App.jsx with NEXT_ORDER_STATUS, real HTTP error preservation, and offline demo fallback (including local demo-order-* orders). Replaced read-only list in OlderAdultDashboard.jsx and added active test order count hint on Home Medical tile. Verified via oxlint, vite build, backend compileall, TestClient lifecycle checks, and browser subagent end-to-end against live localhost:8000."
     }
   ]
 }

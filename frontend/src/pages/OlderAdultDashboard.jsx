@@ -17,17 +17,9 @@ import {
   IconShield,
   IconStore,
 } from "../components/Icons";
+import PharmacyOrderList from "../components/PharmacyOrderList";
 import PharmacyOrderPanel from "../components/PharmacyOrderPanel";
 import { MEDICAL_PROFILE } from "../data/mockData";
-
-const PHARMACY_STATUS_LABELS = {
-  sent: "Sent",
-  confirmed: "Confirmed",
-  preparing: "Preparing",
-  ready: "Ready",
-  delivered: "Delivered",
-  cancelled: "Cancelled",
-};
 
 const STATUS_META = {
   pending: { label: "Waiting for reply", cls: "badge-warn" },
@@ -74,9 +66,12 @@ export default function OlderAdultDashboard({
   pharmacies,
   pharmacyOrders,
   pharmacyOffline,
+  updatingOrderId,
+  pharmacyOrderErrors,
   onCreateRequest,
   onAddAuthorisedPerson,
   onPlacePharmacyOrder,
+  onAdvancePharmacyOrder,
 }) {
   const [activeTab, setActiveTab] = useState("home");
   const [checkInStatus, setCheckInStatus] = useState(null);
@@ -111,6 +106,9 @@ export default function OlderAdultDashboard({
   const [personError, setPersonError] = useState("");
 
   const activeRequestsCount = requests.filter((r) => r.status !== "completed").length;
+  const activePharmacyOrdersCount = pharmacyOrders.filter(
+    (order) => order.status !== "delivered" && order.status !== "cancelled"
+  ).length;
 
   function handleCheckDraft(event) {
     event.preventDefault();
@@ -241,6 +239,9 @@ export default function OlderAdultDashboard({
                     <p className="tile-title">My Medical History</p>
                     <p className="tile-desc">
                       Blood group, allergies, daily medicines & doctor
+                      {activePharmacyOrdersCount > 0
+                        ? ` · ${activePharmacyOrdersCount} active test order${activePharmacyOrdersCount > 1 ? "s" : ""}`
+                        : ""}
                     </p>
                   </div>
                   <span className="tile-chevron">
@@ -632,28 +633,13 @@ export default function OlderAdultDashboard({
                 </div>
               )}
 
-              {!showPharmacyPanel && pharmacyOrders.length > 0 && (
-                <section className="panel-tight notice-enter" style={{ marginTop: 12 }} aria-label="Recent Test Pharmacy Orders">
-                  {pharmacyOrders.map((order) => (
-                    <div key={order.id} className="list-item">
-                      <div className="item-header">
-                        <p className="item-title" style={{ fontSize: "0.97rem" }}>
-                          {order.pharmacy_name}
-                        </p>
-                        <span className="badge badge-blue">
-                          {PHARMACY_STATUS_LABELS[order.status] || order.status}
-                        </span>
-                      </div>
-                      <p className="item-sub" style={{ fontSize: "0.9rem" }}>
-                        {order.fulfillment === "pickup" ? "Caregiver Pickup" : "Home Delivery"} · {order.medicines.length} medicine{order.medicines.length !== 1 ? "s" : ""}
-                      </p>
-                      <p className="item-note">
-                        Test Pharmacy (Demo — no real medicines ordered)
-                      </p>
-                    </div>
-                  ))}
-                </section>
-              )}
+              <PharmacyOrderList
+                orders={pharmacyOrders}
+                pharmacies={pharmacies}
+                updatingOrderId={updatingOrderId}
+                orderErrors={pharmacyOrderErrors}
+                onAdvanceOrder={onAdvancePharmacyOrder}
+              />
             </div>
 
             {/* Health Conditions */}

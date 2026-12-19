@@ -1208,3 +1208,98 @@ select:focus-visible {
   color: var(--ink-700);
 }
 
+/* ---------- Test Pharmacy Order Tracking ---------- */
+.order-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.order-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.order-demo-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--ink-500);
+  letter-spacing: 0.01em;
+}
+
+.order-pharmacy-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.order-pharmacy-info {
+  min-width: 0;
+  flex: 1;
+}
+
+.order-pharmacy-name {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 1rem;
+  line-height: 1.35;
+}
+
+.order-pharmacy-name svg {
+  color: var(--blue-700);
+  flex-shrink: 0;
+}
+
+.order-fulfillment {
+  margin: 4px 0 0;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+  font-size: 0.87rem;
+  color: var(--ink-500);
+}
+
+.order-meds {
+  margin: 0;
+  font-size: 0.93rem;
+  color: var(--ink-700);
+  line-height: 1.45;
+}
+
+.order-status-note {
+  margin: 0;
+  padding: 8px 11px;
+  border-radius: var(--r-sm);
+  background-color: var(--bg-subtle);
+  border: 1px solid var(--border);
+  color: var(--ink-700);
+  font-size: 0.88rem;
+}
+
+.order-error {
+  padding: 10px 12px;
+}
+
+.order-actions {
+  margin-top: 2px;
+}
+
+.btn-simulate {
+  min-height: 46px;
+  font-size: 0.94rem;
+}
+
+.btn-simulate:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+}
+

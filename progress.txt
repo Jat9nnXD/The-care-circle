@@ -48,3 +48,15 @@
   - `handlePlacePharmacyOrder` checks `if (error?.status) throw error;` so real backend validation errors (400/404) surface clearly while network/timeout errors fall back cleanly to local demo state.
   - When making multi-edit calls with `edit_file`, ensure `Target` includes enough surrounding context to match uniquely (generic closing `</div>` + `<div className="form-group">` matched 4 places across the file and had to be deduplicated).
 ---
+
+## 2026-12-19 - US-004
+- Created `frontend/src/components/PharmacyOrderList.jsx` displaying each test pharmacy order with `Test Order (Demo)` label, semantic status pills for all 6 statuses (`sent`, `confirmed`, `preparing`, `ready`, `delivered`, `cancelled`), pharmacy name with matched `tel:` Call link (gracefully omitted if phone missing), fulfillment label, medicines list, notes, `status_note`, formatted updated timestamp, inline error banner, and `Simulate Partner Update (→ Next)` button shown ONLY for active non-terminal orders.
+- Wired `handleAdvancePharmacyOrder(order)` in `frontend/src/App.jsx` with `NEXT_ORDER_STATUS` (`sent` -> `confirmed` -> `preparing` -> `ready` -> `delivered`), per-order loading (`updatingOrderId`) and error state (`pharmacyOrderErrors`), HTTP 4xx/5xx error preservation without corrupting state, and clean offline fallback (`(offline demo simulation)`) when the backend is unreachable or the order is a local `demo-order-*` item.
+- Replaced the read-only order list in `frontend/src/pages/OlderAdultDashboard.jsx` with `PharmacyOrderList` under Medical -> Daily Medicines (always visible when orders exist so testers can track immediately after ordering), and added an active test order count suffix on the Home tab's `My Medical History` quick tile.
+- Added calm minimalist order-tracking styles in `frontend/src/index.css`.
+- Files changed: `frontend/src/components/PharmacyOrderList.jsx`, `frontend/src/App.jsx`, `frontend/src/pages/OlderAdultDashboard.jsx`, `frontend/src/index.css`, `prd.json`, `progress.txt`.
+- Verification: `npm run lint` (`oxlint`: 0 warnings, 0 errors), `npm run build` (`vite build` passed in 239ms), `.\venv\Scripts\python.exe -W error -m compileall -q app` passed, `TestClient` verified full `sent` -> `confirmed` -> `preparing` -> `ready` -> `delivered` transition plus `400`/`404` guards and `/api/admin/reset-demo-data`, and browser subagent verified end-to-end on `http://localhost:5173/` against live `localhost:8000` with zero console errors, zero emojis, and host-verified screenshot `final_step_16.png`.
+- **Learnings for future iterations:**
+  - Local offline orders use the `demo-order-` ID prefix and must update local React state directly instead of sending `PATCH` requests that would `404` once the backend reconnects.
+  - The backend demo reset endpoint path is `POST /api/admin/reset-demo-data` (not `/api/reset-demo-data`).
+---
