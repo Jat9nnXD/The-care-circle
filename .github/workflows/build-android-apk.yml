@@ -57,34 +57,32 @@ jobs:
         run: ./gradlew assembleDebug --no-daemon
 
       - name: Copy APK to friendly filename
-        run: cp frontend/android/app/build/outputs/apk/debug/app-debug.apk "Care-Circle-1.0.1.apk"
+        run: cp frontend/android/app/build/outputs/apk/debug/app-debug.apk "Care-Circle-1.0.2.apk"
 
       - name: Upload Care Circle APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Care-Circle-1.0.1
-          path: Care-Circle-1.0.1.apk
+          name: Care-Circle-1.0.2
+          path: Care-Circle-1.0.2.apk
           retention-days: 30
 
       - name: Publish APK to GitHub Releases
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.0.1
-          name: Care Circle 1.0.1
+          tag_name: v1.0.2
+          name: Care Circle 1.0.2
           body: |
-            Download **Care-Circle-1.0.1.apk** below and install it on any Android device.
+            Download **Care-Circle-1.0.2.apk** below and install it on any Android device.
 
-            ### Highlights in Care Circle 1.0.1
-            - User ID & Password authentication (replaced dev OTP)
-            - Real-time SSE cross-device synchronization with live sync toasts
-            - Senior-to-Family/Caregiver 6-character Connect Codes
-            - Google-Voice-style floating Voice AI overlay with Gemini function calling & Hindi/English gTTS audio
-            - Eldora-inspired warm forest & ivory mobile UI with Android status bar safe-area fixes
-            - Connected to live Render backend (`https://the-care-circle.onrender.com`) & Supabase Postgres
+            ### Highlights in Care Circle 1.0.2
+            - Round-3 hardened Gemini AI safety guardrails (zero hallucination, allergy checks, prompt-injection defense)
+            - Strict Care-Circle-only scope for all accounts (including brand-new empty profiles)
+            - Dynamic greeting using the logged-in user's real profile name
+            - Real-time SSE cross-device sync, Family Connect Codes, User ID & Password auth, and Hindi/English gTTS audio
 
             Built automatically from commit `${{ github.sha }}`.
           prerelease: false
           make_latest: "true"
-          files: Care-Circle-1.0.1.apk
+          files: Care-Circle-1.0.2.apk
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
