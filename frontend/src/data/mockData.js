@@ -155,3 +155,59 @@ export const INITIAL_REQUESTS = [
     statusNote: "Completed by Rohan Mehta at 8:42 AM.",
   },
 ];
+
+/* Matches the 3 seeded test partner pharmacies in Supabase (`public.pharmacies`) */
+export const MOCK_PHARMACIES = [
+  {
+    id: "pharm-apollo",
+    name: "Apollo Pharmacy — Linking Road (Test Partner)",
+    area: "Linking Road, Bandra West",
+    phone: "+91 22 2600 1001",
+    distance_label: "0.8 km away",
+    hours_label: "8:00 AM – 10:30 PM",
+    supports_delivery: true,
+    is_test_partner: true,
+    available_medicines: [
+      "Telmisartan 40 mg",
+      "Metformin 500 mg",
+      "Calcium + Vitamin D3",
+      "Amlodipine 5 mg",
+      "Pantoprazole 40 mg",
+    ],
+  },
+  {
+    id: "pharm-medplus",
+    name: "MedPlus Wellness — Bandra West (Test Partner)",
+    area: "Pali Hill Road, Bandra West",
+    phone: "+91 22 2642 2002",
+    distance_label: "1.3 km away",
+    hours_label: "Open 24 hours",
+    supports_delivery: true,
+    is_test_partner: true,
+    available_medicines: [
+      "Telmisartan 40 mg",
+      "Metformin 500 mg",
+      "Calcium + Vitamin D3",
+      "Glimepiride 1 mg",
+      "ORS Electrolyte Pack",
+    ],
+  },
+  {
+    id: "pharm-carefirst",
+    name: "CareFirst Chemist — Dadar (Test Partner)",
+    area: "Shivaji Park, Dadar West",
+    phone: "+91 22 2445 3003",
+    distance_label: "3.1 km away",
+    hours_label: "9:00 AM – 9:30 PM",
+    supports_delivery: true,
+    is_test_partner: true,
+    available_medicines: [
+      "Telmisartan 40 mg",
+      "Metformin 500 mg",
+      "Calcium + Vitamin D3",
+      "Paracetamol 500 mg",
+      "Glucose Biscuits & Strips",
+    ],
+  },
+];
+

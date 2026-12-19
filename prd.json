@@ -48,8 +48,8 @@
         "Verify in browser"
       ],
       "priority": 3,
-      "passes": false,
-      "notes": ""
+      "passes": true,
+      "notes": "Added frontend/src/api.js with 4000ms timeout and offline fallback helpers, MOCK_PHARMACIES matching Supabase seed rows, crisp stroke SVG icons (IconStore, IconTruck, IconArrowLeft), PharmacyOrderPanel component with honest demo labeling and explicit confirmation checkbox, Medical tab trigger + read-only order row, and Get Help Medicines shortcut. Verified with oxlint (0 warnings/errors), vite build, and browser subagent end-to-end against live localhost:8000."
     },
     {
       "id": "US-004",

@@ -948,3 +948,263 @@ select:focus-visible {
   margin: 0;
   font-size: 0.95rem;
 }
+
+/* ---------- Test Pharmacy Picker & Order UI ---------- */
+.pharmacy-panel {
+  border-color: var(--blue-100);
+}
+
+.pharmacy-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.demo-notice {
+  background-color: var(--bg-subtle);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-sm);
+  padding: 10px 13px;
+  font-size: 0.89rem;
+  color: var(--ink-700);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.pharmacy-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.pharmacy-card {
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+  overflow: hidden;
+  transition:
+    border-color var(--dur-fast) var(--ease-calm),
+    background-color var(--dur-fast) var(--ease-calm);
+}
+
+.pharmacy-card.is-selected {
+  border-color: var(--blue-600);
+  background-color: var(--bg-blue-tint);
+}
+
+.pharmacy-select-area {
+  width: 100%;
+  background: none;
+  border: none;
+  padding: 14px;
+  text-align: left;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.pharmacy-select-area:active {
+  transform: scale(0.992);
+}
+
+.pharmacy-card-top {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.pharmacy-icon {
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
+  background-color: var(--bg-subtle);
+  color: var(--blue-700);
+  border: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.pharmacy-card.is-selected .pharmacy-icon {
+  background-color: var(--bg-surface);
+  border-color: var(--blue-100);
+}
+
+.pharmacy-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.pharmacy-name {
+  margin: 0;
+  font-size: 0.99rem;
+  font-weight: 650;
+  color: var(--ink-900);
+  line-height: 1.35;
+}
+
+.pharmacy-meta {
+  margin: 2px 0 0;
+  font-size: 0.88rem;
+  color: var(--ink-500);
+}
+
+.pharmacy-details {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.pharmacy-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.83rem;
+  color: var(--ink-700);
+  background-color: rgba(251, 250, 247, 0.8);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 3px 9px;
+}
+
+.pharmacy-card-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 14px;
+  border-top: 1px solid var(--border);
+  background-color: rgba(251, 250, 247, 0.72);
+}
+
+.pharmacy-phone {
+  font-size: 0.89rem;
+  font-weight: 600;
+  color: var(--ink-700);
+}
+
+.med-check-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.med-check-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 54px;
+  padding: 12px 14px;
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+  cursor: pointer;
+}
+
+.med-check-row.is-checked {
+  background-color: var(--bg-blue-tint);
+  border-color: var(--blue-100);
+}
+
+.med-checkbox-native {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+  pointer-events: none;
+}
+
+.med-checkbox-box {
+  width: 24px;
+  height: 24px;
+  border-radius: 7px;
+  border: 1.8px solid var(--border-strong);
+  background-color: var(--bg-surface);
+  color: #f7f9fb;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  transition:
+    background-color var(--dur-fast) var(--ease-calm),
+    border-color var(--dur-fast) var(--ease-calm);
+}
+
+.med-check-row.is-checked .med-checkbox-box,
+.confirm-check-box.is-checked .med-checkbox-box {
+  background-color: var(--blue-700);
+  border-color: var(--blue-700);
+}
+
+.med-checkbox-native:focus-visible + .med-checkbox-box {
+  outline: 2.5px solid var(--blue-600);
+  outline-offset: 2px;
+}
+
+.med-check-body {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.med-check-title {
+  font-size: 0.99rem;
+  font-weight: 650;
+  color: var(--ink-900);
+}
+
+.med-check-sub {
+  font-size: 0.87rem;
+  color: var(--ink-500);
+}
+
+.confirm-check-box {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 13px 14px;
+  border-radius: var(--r-sm);
+  border: 1px solid var(--border-strong);
+  background-color: var(--bg-subtle);
+  cursor: pointer;
+}
+
+.confirm-check-box.is-checked {
+  background-color: var(--ok-bg);
+  border-color: var(--ok-border);
+}
+
+.confirm-check-box .med-checkbox-box {
+  margin-top: 2px;
+}
+
+.confirm-check-text {
+  font-size: 0.93rem;
+  font-weight: 600;
+  color: var(--ink-900);
+  line-height: 1.45;
+}
+
+.shortcut-card {
+  background-color: var(--bg-blue-tint);
+  border: 1px solid var(--blue-100);
+  border-radius: var(--r-sm);
+  padding: 13px 14px;
+  margin-bottom: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.shortcut-card-text {
+  margin: 0;
+  font-size: 0.9rem;
+  color: var(--ink-700);
+}
+

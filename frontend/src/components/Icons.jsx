@@ -182,3 +182,35 @@ export function IconUserSwitch({ size = 16 }) {
     </IconBase>
   );
 }
+
+export function IconStore({ size = 20 }) {
+  return (
+    <IconBase size={size}>
+      <path d="M4 9.5L5.5 4h13L20 9.5" />
+      <path d="M4 9.5a2.5 2.5 0 0 0 5 0 2.5 2.5 0 0 0 5 0 2.5 2.5 0 0 0 5 0" />
+      <path d="M5.5 12v8h13v-8" />
+      <path d="M10 20v-4.5h4V20" />
+    </IconBase>
+  );
+}
+
+export function IconTruck({ size = 20 }) {
+  return (
+    <IconBase size={size}>
+      <path d="M2.5 6.5h11v9.5h-11z" />
+      <path d="M13.5 9.5h4l3 3.2V16h-7V9.5z" />
+      <circle cx="7" cy="17.5" r="2" />
+      <circle cx="17.5" cy="17.5" r="2" />
+    </IconBase>
+  );
+}
+
+export function IconArrowLeft({ size = 18 }) {
+  return (
+    <IconBase size={size}>
+      <path d="M19 12H5" />
+      <path d="M11 6l-6 6 6 6" />
+    </IconBase>
+  );
+}
+

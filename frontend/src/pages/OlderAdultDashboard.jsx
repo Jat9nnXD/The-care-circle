@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   IconAlert,
   IconBag,
@@ -15,8 +15,19 @@ import {
   IconPill,
   IconPlus,
   IconShield,
+  IconStore,
 } from "../components/Icons";
+import PharmacyOrderPanel from "../components/PharmacyOrderPanel";
 import { MEDICAL_PROFILE } from "../data/mockData";
+
+const PHARMACY_STATUS_LABELS = {
+  sent: "Sent",
+  confirmed: "Confirmed",
+  preparing: "Preparing",
+  ready: "Ready",
+  delivered: "Delivered",
+  cancelled: "Cancelled",
+};
 
 const STATUS_META = {
   pending: { label: "Waiting for reply", cls: "badge-warn" },
@@ -60,11 +71,28 @@ export default function OlderAdultDashboard({
   user,
   requests,
   authorisedPeople,
+  pharmacies,
+  pharmacyOrders,
+  pharmacyOffline,
   onCreateRequest,
   onAddAuthorisedPerson,
+  onPlacePharmacyOrder,
 }) {
   const [activeTab, setActiveTab] = useState("home");
   const [checkInStatus, setCheckInStatus] = useState(null);
+  const [showPharmacyPanel, setShowPharmacyPanel] = useState(false);
+  const pharmacySectionRef = useRef(null);
+
+  useEffect(() => {
+    if (activeTab === "medical" && showPharmacyPanel && pharmacySectionRef.current) {
+      pharmacySectionRef.current.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+  }, [activeTab, showPharmacyPanel]);
+
+  function openPharmacyOrderFlow() {
+    setActiveTab("medical");
+    setShowPharmacyPanel(true);
+  }
 
   // Help request flow state (text -> clarify missing details -> confirm -> saved)
   const [selectedCategory, setSelectedCategory] = useState("Transport");
@@ -358,6 +386,23 @@ export default function OlderAdultDashboard({
                   })}
                 </div>
 
+                {selectedCategory === "Medicines" && (
+                  <div className="shortcut-card notice-enter">
+                    <p className="shortcut-card-text">
+                      <strong>Test Pharmacy (Demo — no real medicines ordered)</strong> — pick a trusted test pharmacy directly from your daily medicine list.
+                    </p>
+                    <button
+                      type="button"
+                      className="btn btn-secondary"
+                      style={{ minHeight: 48 }}
+                      onClick={openPharmacyOrderFlow}
+                    >
+                      <IconStore size={18} />
+                      Or order from a Test Pharmacy
+                    </button>
+                  </div>
+                )}
+
                 <div className="form-group">
                   <label className="form-label" htmlFor="help-input">
                     What do you need help with?
@@ -548,7 +593,7 @@ export default function OlderAdultDashboard({
             </section>
 
             {/* Daily Medicines */}
-            <div>
+            <div ref={pharmacySectionRef}>
               <p className="section-label">Daily Medicines</p>
               <section className="panel-tight">
                 {MEDICAL_PROFILE.medicines.map((med) => (
@@ -561,6 +606,54 @@ export default function OlderAdultDashboard({
                   </div>
                 ))}
               </section>
+
+              {!showPharmacyPanel ? (
+                <div style={{ marginTop: 12 }}>
+                  <button
+                    type="button"
+                    className="btn btn-primary"
+                    onClick={() => setShowPharmacyPanel(true)}
+                  >
+                    <IconStore size={20} />
+                    Order from Test Pharmacy
+                  </button>
+                  <p className="form-hint" style={{ marginTop: 8, textAlign: "center" }}>
+                    Test Pharmacy (Demo — no real medicines ordered)
+                  </p>
+                </div>
+              ) : (
+                <div style={{ marginTop: 12 }}>
+                  <PharmacyOrderPanel
+                    pharmacies={pharmacies}
+                    isOffline={pharmacyOffline}
+                    onPlaceOrder={onPlacePharmacyOrder}
+                    onClose={() => setShowPharmacyPanel(false)}
+                  />
+                </div>
+              )}
+
+              {!showPharmacyPanel && pharmacyOrders.length > 0 && (
+                <section className="panel-tight notice-enter" style={{ marginTop: 12 }} aria-label="Recent Test Pharmacy Orders">
+                  {pharmacyOrders.map((order) => (
+                    <div key={order.id} className="list-item">
+                      <div className="item-header">
+                        <p className="item-title" style={{ fontSize: "0.97rem" }}>
+                          {order.pharmacy_name}
+                        </p>
+                        <span className="badge badge-blue">
+                          {PHARMACY_STATUS_LABELS[order.status] || order.status}
+                        </span>
+                      </div>
+                      <p className="item-sub" style={{ fontSize: "0.9rem" }}>
+                        {order.fulfillment === "pickup" ? "Caregiver Pickup" : "Home Delivery"} · {order.medicines.length} medicine{order.medicines.length !== 1 ? "s" : ""}
+                      </p>
+                      <p className="item-note">
+                        Test Pharmacy (Demo — no real medicines ordered)
+                      </p>
+                    </div>
+                  ))}
+                </section>
+              )}
             </div>
 
             {/* Health Conditions */}
