@@ -1,62 +1,26 @@
 # The Care Circle — Ralph Progress Log
 
 ## Codebase Patterns
-- Frontend uses React 19 + Vite 8 + `oxlint` in `frontend/`. No Tailwind or icon packages — use `frontend/src/components/Icons.jsx` (uniform stroke SVGs, zero emojis) and CSS tokens in `frontend/src/index.css`.
-- UI theme is calm minimalist warm paper (`#f5f4f0` canvas, `#fbfaf7` surface, `#35536b` muted slate-blue primary, `#222a30` soft charcoal ink) with gentle transitions honoring `prefers-reduced-motion`.
+- Frontend uses React 19 + Vite 8 + `oxlint` in `frontend/`. Zero new npm packages; use `frontend/src/components/Icons.jsx` (uniform stroke SVGs, zero emojis) and neutral editorial CSS tokens in `frontend/src/index.css`.
+- Design direction: ultra-clean neutral editorial minimalist (`#fafaf9` canvas, `#ffffff` surface, `#f4f4f1` subtle tint, `#e6e5e0` hairline borders, `#1c1f23` charcoal ink, `#334e62` single muted slate accent, quiet semantic tones only for safety/status, generous whitespace, tabular numerals, `prefers-reduced-motion`).
 - Backend uses FastAPI + Pydantic v2 + `httpx` in `backend/venv` (Python 3.13). Always verify with `.\venv\Scripts\python.exe -W error -m compileall -q app`.
-- Database is Supabase Postgres (`zjnxmvnrdyyjooonfdqv`, `eu-central-1`). Enable RLS on every table in `public` and revoke `anon`/`authenticated`; backend uses `SUPABASE_SERVICE_ROLE_KEY` via PostgREST (`httpx`) in `backend/app/supabase_store.py`.
-- `backend/.env` is not created yet locally, so backend falls back cleanly to in-memory `CareCircleStore` (`backend/app/store.py`). Both stores must implement identical method signatures.
-- Never claim real Ola/Uber booking or real pharmacy orders — label simulated partner integrations honestly as Test / Demo.
-- `notifications.request_id` is a foreign key to `care_requests(id)` in Supabase, so pharmacy order notifications must pass `request_id=None`.
+- API uses snake_case field names (`preferred_time`, `assigned_to`, `status_note`, `doctor_phone`, `blood_group`, `primary_doctor`, `clinic_name`, `recent_visits`). Keep `mockData.js` and normalized frontend objects in snake_case to match verbatim.
+- `backend/.env` is excluded from git; local backend falls back cleanly to in-memory `CareCircleStore` (`backend/app/store.py`). Both `CareCircleStore` and `SupabaseStore` must preserve identical method signatures.
+- Never claim real Ola/Uber/Rapido booking or real pharmacy orders — keep simulated partner labels honest as Test / Demo.
+- `handlePlacePharmacyOrder` / `handleAdvancePharmacyOrder` preserve real HTTP errors (`if (error?.status) throw error`) while falling back cleanly to local demo state (`demo-order-*`) only on network/timeout errors.
+- Previous completed Ralph run (`ralph/pharmacy-test-integration`, US-001 to US-004) archived to `archive/2026-12-19-pharmacy-test-integration/`.
 ---
 
 ## 2026-12-19 - US-001
-- Created `public.pharmacies` and `public.pharmacy_orders` tables in Supabase project `zjnxmvnrdyyjooonfdqv` with foreign keys, check constraints, 4 indexes (`idx_pharmacy_orders_pharmacy_id`, `idx_pharmacy_orders_patient_id`, `idx_pharmacy_orders_status`, `idx_pharmacy_orders_created_at`), RLS enabled, and `anon`/`authenticated` revoked.
-- Seeded 3 clearly labeled test partner pharmacies idempotently (`pharm-apollo`, `pharm-medplus`, `pharm-carefirst`) with `available_medicines` covering Asha's daily medicines (`Telmisartan 40 mg`, `Metformin 500 mg`, `Calcium + Vitamin D3`).
-- Appended the matching DDL cleanly to `backend/supabase_schema.sql`.
-- Added `PharmacyFulfillment`, `PharmacyOrderStatus`, `Pharmacy`, `PharmacyOrder`, `PharmacyOrderCreate` (strips whitespace, requires ≥1 non-empty medicine, defaults `confirmed_by_user: bool = False`), and `PharmacyOrderStatusUpdate` to `backend/app/models.py`.
-- Files changed: `backend/supabase_schema.sql`, `backend/app/models.py`, `prd.json`, `progress.txt`.
-- Verification: `SELECT` confirmed 3 rows in `public.pharmacies`, 0 in `public.pharmacy_orders`, `rowsecurity = true` on both tables; `.\venv\Scripts\python.exe -W error -m compileall -q app` passed; Pydantic model sanity check passed.
+- Rebuilt `frontend/index.html` with `theme-color` `#334e62` and clean description/title metadata.
+- Rebuilt `frontend/src/index.css` from scratch using neutral editorial minimalist tokens (`#fafaf9` canvas, `#ffffff` surface, `#f4f4f1` subtle tint, `#e6e5e0` hairline border, `#d4d2cb` strong border, `#1c1f23` / `#4f5760` / `#636b75` WCAG AA+ charcoal ink, `#334e62` single muted slate accent, quiet semantic tones `#2f6349`, `#825a18`, `#943b3b`), tabular numerals, restrained radii (`8px–12px`), `:focus-visible` rings, `44px+` touch targets, `prefers-reduced-motion`, plus all new US-002+ primitives (interactive `button.kpi-card` + `[aria-pressed="true"]`, `.timeline`, `.modal-backdrop`/`.modal-dialog`, `.search-wrap`/`.search-input`, `.toolbar-row`, `.collapse-toggle`, `.sync-meta`, `.empty-state-action`, `.filter-pill`, `.btn-ghost-sm`, `.sidebar-footer`) while preserving every class used by existing views, `PharmacyOrderPanel.jsx`, `PharmacyOrderList.jsx`, and `VoiceControls.jsx`.
+- Updated `frontend/src/utils/format.js` with `REQUEST_STATUS_META`, `ORDER_STATUS_META`, `getTimeGreeting`, `getTodayKey`, `formatTimeShort`, `formatRelativeTime`, `normalizeRequest`, and `normalizeMedical`.
+- Updated `frontend/src/data/mockData.js` to consistent snake_case matching `backend/app/models.py` while keeping `roleLabel` alongside `role_label` on `PROFILES` until `AppShell.jsx`/`LoginPage.jsx` are rebuilt in US-002.
+- Added uniform stroke SVG icons to `frontend/src/components/Icons.jsx`: `IconSearch`, `IconActivity`, `IconCheckAll`, `IconChevronDown`, `IconChevronUp`, `IconLogOut`, `IconWifiOff`, `IconSliders`, `IconCalendar`.
+- Files changed: `frontend/index.html`, `frontend/src/index.css`, `frontend/src/utils/format.js`, `frontend/src/data/mockData.js`, `frontend/src/components/Icons.jsx`, `prd.json`, `progress.txt`.
 - **Learnings for future iterations:**
-  - `idx_pharmacy_orders_created_at` follows the repo convention of descending order (`created_at desc`).
-  - `Pharmacy.created_at` is typed `Optional[str] = None` so both in-memory and Supabase rows validate cleanly.
-  - `PharmacyOrderCreate.medicines` strips each item and drops blank strings before checking non-emptiness, raising `ValueError` if none remain.
----
-
-## 2026-12-19 - US-002
-- Added shared `PHARMACY_ORDER_TRANSITIONS` dict in `backend/app/models.py` (`sent` -> `confirmed` -> `preparing` -> `ready` -> `delivered`, with `cancelled` allowed before terminal states; `delivered` and `cancelled` are terminal).
-- Seeded the exact 3 Supabase test pharmacies (`pharm-apollo`, `pharm-medplus`, `pharm-carefirst`) and `self.pharmacy_orders = []` in `CareCircleStore.reset_seed_data()`.
-- Implemented `list_pharmacies`, `get_pharmacy`, `list_pharmacy_orders`, `get_pharmacy_order`, `create_pharmacy_order`, and `update_pharmacy_order_status` identically in both `backend/app/store.py` (`CareCircleStore`) and `backend/app/supabase_store.py` (`SupabaseStore`).
-- Added FastAPI endpoints in `backend/app/main.py`: `GET /api/pharmacies`, `GET /api/pharmacy-orders` (optional `status`/`patient_id` filters), `POST /api/pharmacy-orders` (`201`, enforces `confirmed_by_user`, valid `patient_id`/`pharmacy_id`), and `PATCH /api/pharmacy-orders/{order_id}/status` (`404` missing order, `400` invalid transition).
-- Files changed: `backend/app/models.py`, `backend/app/store.py`, `backend/app/supabase_store.py`, `backend/app/main.py`, `prd.json`, `progress.txt`.
-- Verification: `.\venv\Scripts\python.exe -W error -m compileall -q app` passed; `TestClient` verified all 3 pharmacies, empty orders list, `400`/`404`/`422` guards, `201` happy path (`is_test_order=True`, `older_adult` & `family` notifications), invalid jump `sent` -> `delivered` (`400`), step-by-step lifecycle `sent` -> `confirmed` -> `preparing` -> `ready` -> `delivered` (`200`), terminal guards (`delivered` -> `cancelled`, `cancelled` -> `confirmed`), `404` unknown order, `reset-demo-data`, and stubbed `SupabaseStore` parity.
-- **Learnings for future iterations:**
-  - Exact pharmacy names, phone numbers, areas, hours, distances, and `available_medicines` were queried directly from `public.pharmacies` so in-memory fallback data matches Supabase verbatim.
-  - Pharmacy notifications must set `request_id=None` to respect the `care_requests(id)` FK constraint in Supabase.
----
-
-## 2026-12-19 - US-003
-- Created `frontend/src/api.js` using `import.meta.env.VITE_API_URL || "http://localhost:8000"` with a `4000ms` `AbortController` timeout and helpers `fetchPharmacies`, `fetchPharmacyOrders`, `createPharmacyOrder`, and `updatePharmacyOrderStatus` (ready for US-004).
-- Added `MOCK_PHARMACIES` to `frontend/src/data/mockData.js` matching the 3 seeded Supabase test pharmacies (`pharm-apollo`, `pharm-medplus`, `pharm-carefirst`) with snake_case API keys.
-- Added `IconStore`, `IconTruck`, and `IconArrowLeft` uniform stroke SVGs to `frontend/src/components/Icons.jsx` (zero emojis).
-- Created `frontend/src/components/PharmacyOrderPanel.jsx` featuring the always-visible honest notice `Test Pharmacy (Demo — no real medicines ordered)`, offline fallback notice when backend is unreachable, 3 selectable pharmacy cards with area/distance/hours/delivery status/`tel:` Call link, pre-selected checkable daily medicines, `54px` Delivery vs Caregiver Pickup toggle buttons, optional note, explicit confirmation checkbox (`confirmed_by_user: true`), and calm confirmation banner.
-- Wired `frontend/src/App.jsx` (`useEffect` load + `handlePlacePharmacyOrder` with local offline fallback only on network/timeout errors, preserving real HTTP error details) and `frontend/src/pages/OlderAdultDashboard.jsx` (Medical tab `Order from Test Pharmacy` button + inline panel + read-only order summary; Get Help tab `Medicines` chip shortcut card `Or order from a Test Pharmacy`; strictly 4 bottom nav tabs; no US-004 `Simulate Partner Update` button yet).
-- Added calm minimalist styles for the pharmacy panel, selectable cards, custom accessible checkboxes, and shortcut card to `frontend/src/index.css`.
-- Files changed: `frontend/src/api.js`, `frontend/src/data/mockData.js`, `frontend/src/components/Icons.jsx`, `frontend/src/components/PharmacyOrderPanel.jsx`, `frontend/src/App.jsx`, `frontend/src/pages/OlderAdultDashboard.jsx`, `frontend/src/index.css`, `prd.json`, `progress.txt`.
-- Verification: `npm run lint` (`oxlint`: 0 warnings, 0 errors), `npm run build` (`vite build` passed in 147ms), browser subagent verified `http://localhost:5173/` end-to-end against live FastAPI backend (`localhost:8000` returned `200`/`201`) with zero console/visual/emoji issues; inspected host-verified screenshot `final_step_14.png`.
-- **Learnings for future iterations:**
-  - `handlePlacePharmacyOrder` checks `if (error?.status) throw error;` so real backend validation errors (400/404) surface clearly while network/timeout errors fall back cleanly to local demo state.
-  - When making multi-edit calls with `edit_file`, ensure `Target` includes enough surrounding context to match uniquely (generic closing `</div>` + `<div className="form-group">` matched 4 places across the file and had to be deduplicated).
----
-
-## 2026-12-19 - US-004
-- Created `frontend/src/components/PharmacyOrderList.jsx` displaying each test pharmacy order with `Test Order (Demo)` label, semantic status pills for all 6 statuses (`sent`, `confirmed`, `preparing`, `ready`, `delivered`, `cancelled`), pharmacy name with matched `tel:` Call link (gracefully omitted if phone missing), fulfillment label, medicines list, notes, `status_note`, formatted updated timestamp, inline error banner, and `Simulate Partner Update (→ Next)` button shown ONLY for active non-terminal orders.
-- Wired `handleAdvancePharmacyOrder(order)` in `frontend/src/App.jsx` with `NEXT_ORDER_STATUS` (`sent` -> `confirmed` -> `preparing` -> `ready` -> `delivered`), per-order loading (`updatingOrderId`) and error state (`pharmacyOrderErrors`), HTTP 4xx/5xx error preservation without corrupting state, and clean offline fallback (`(offline demo simulation)`) when the backend is unreachable or the order is a local `demo-order-*` item.
-- Replaced the read-only order list in `frontend/src/pages/OlderAdultDashboard.jsx` with `PharmacyOrderList` under Medical -> Daily Medicines (always visible when orders exist so testers can track immediately after ordering), and added an active test order count suffix on the Home tab's `My Medical History` quick tile.
-- Added calm minimalist order-tracking styles in `frontend/src/index.css`.
-- Files changed: `frontend/src/components/PharmacyOrderList.jsx`, `frontend/src/App.jsx`, `frontend/src/pages/OlderAdultDashboard.jsx`, `frontend/src/index.css`, `prd.json`, `progress.txt`.
-- Verification: `npm run lint` (`oxlint`: 0 warnings, 0 errors), `npm run build` (`vite build` passed in 239ms), `.\venv\Scripts\python.exe -W error -m compileall -q app` passed, `TestClient` verified full `sent` -> `confirmed` -> `preparing` -> `ready` -> `delivered` transition plus `400`/`404` guards and `/api/admin/reset-demo-data`, and browser subagent verified end-to-end on `http://localhost:5173/` against live `localhost:8000` with zero console errors, zero emojis, and host-verified screenshot `final_step_16.png`.
-- **Learnings for future iterations:**
-  - Local offline orders use the `demo-order-` ID prefix and must update local React state directly instead of sending `PATCH` requests that would `404` once the backend reconnects.
-  - The backend demo reset endpoint path is `POST /api/admin/reset-demo-data` (not `/api/reset-demo-data`).
+  - `AppShell.jsx` reads `user.roleLabel` — remove the duplicate `roleLabel` field only after US-002 migrates `AppShell.jsx` and `LoginPage.jsx` to `role_label` (or keep both harmlessly if needed).
+  - PowerShell 5.1 `Select-String` doesn't support JS `\u{...}` regex syntax; use `node -e` with `/\p{Extended_Pictographic}/gu` for reliable emoji checks.
+  - All existing JSX files already tolerate snake_case for `medical` and `requests` (`req.preferred_time || req.preferredTime`).
+  - Also added missing `.order-pharmacy-info` and `.order-pharmacy-name` styles that were referenced in `PharmacyOrderList.jsx` but previously unstyled.
 ---

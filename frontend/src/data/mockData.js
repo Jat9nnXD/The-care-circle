@@ -1,26 +1,32 @@
-/* Realistic starter data for frontend testing before connecting FastAPI + SQLite */
+/* Realistic starter data matching FastAPI Pydantic snake_case schemas */
 
 export const PROFILES = [
   {
     id: "older_adult",
+    role: "older_adult",
     initials: "AM",
     name: "Asha Mehta",
+    role_label: "Older Adult",
     roleLabel: "Older Adult",
     subtitle: "Ask for help, check medical history & trusted people",
     phone: "+91 98201 11223",
   },
   {
     id: "family",
+    role: "family",
     initials: "RM",
     name: "Rohan Mehta",
+    role_label: "Family Member",
     roleLabel: "Family Member",
     subtitle: "Review requests, assign caregivers & get alerts",
     phone: "+91 98201 44556",
   },
   {
     id: "caregiver",
+    role: "caregiver",
     initials: "PS",
     name: "Priya Sharma",
+    role_label: "Caregiver",
     roleLabel: "Caregiver",
     subtitle: "Accept assigned tasks & mark them finished",
     phone: "+91 98201 77889",
@@ -28,13 +34,14 @@ export const PROFILES = [
 ];
 
 export const MEDICAL_PROFILE = {
-  patientName: "Asha Mehta",
+  patient_id: "older_adult",
+  patient_name: "Asha Mehta",
   age: 72,
-  bloodGroup: "O+",
+  blood_group: "O+",
   weight: "58 kg",
-  primaryDoctor: "Dr. Arvind Kulkarni",
-  clinicName: "City Heart & Medicine Clinic",
-  doctorPhone: "+91 22 2640 1122",
+  primary_doctor: "Dr. Arvind Kulkarni",
+  clinic_name: "City Heart & Medicine Clinic",
+  doctor_phone: "+91 22 2640 1122",
   allergies: ["Penicillin (severe rash)", "Sulfa tablets"],
   conditions: [
     {
@@ -70,7 +77,7 @@ export const MEDICAL_PROFILE = {
       purpose: "Bone & joint support",
     },
   ],
-  recentVisits: [
+  recent_visits: [
     {
       date: "14 Nov 2026",
       place: "City Hospital — Cardiology",
@@ -130,29 +137,35 @@ export const INITIAL_AUTHORISED_PEOPLE = [
 export const INITIAL_REQUESTS = [
   {
     id: "req-101",
+    patient_id: "older_adult",
     category: "Medicines",
     title: "Evening medicine pickup from Apollo Pharmacy",
     details: "Pick up Metformin 500 mg strip before 7:00 PM.",
     destination: "Apollo Pharmacy, Linking Road",
-    preferredTime: "Today, 6:00 PM",
+    preferred_time: "Today, 6:00 PM",
     urgency: "Normal",
     status: "accepted",
-    assignedTo: "Priya Sharma",
-    createdAt: "Today, 11:20 AM",
-    statusNote: "Priya accepted this request and will pick it up at 5:45 PM.",
+    assigned_person_id: "p3",
+    assigned_to: "Priya Sharma",
+    created_at: "Today, 11:20 AM",
+    updated_at: "Today, 11:35 AM",
+    status_note: "Priya accepted this request and will pick it up at 5:45 PM.",
   },
   {
     id: "req-102",
+    patient_id: "older_adult",
     category: "Check-in",
     title: "Morning walk & blood pressure reading",
     details: "Checked BP at home (124/80).",
     destination: "Home",
-    preferredTime: "Today, 8:30 AM",
+    preferred_time: "Today, 8:30 AM",
     urgency: "Normal",
     status: "completed",
-    assignedTo: "Rohan Mehta",
-    createdAt: "Today, 8:15 AM",
-    statusNote: "Completed by Rohan Mehta at 8:42 AM.",
+    assigned_person_id: "p1",
+    assigned_to: "Rohan Mehta",
+    created_at: "Today, 8:15 AM",
+    updated_at: "Today, 8:42 AM",
+    status_note: "Completed by Rohan Mehta at 8:42 AM.",
   },
 ];
 
@@ -210,4 +223,3 @@ export const MOCK_PHARMACIES = [
     ],
   },
 ];
-
