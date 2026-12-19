@@ -104,7 +104,7 @@ export const INITIAL_AUTHORISED_PEOPLE = [
   },
   {
     id: "p2",
-    initials: "NS",
+    initials: "NM",
     name: "Neha Mehta",
     relation: "Daughter",
     role: "Family Member (Backup)",

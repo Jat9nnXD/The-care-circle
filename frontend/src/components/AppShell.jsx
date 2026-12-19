@@ -30,8 +30,10 @@ export default function AppShell({
   onRefresh,
   children,
 }) {
-  const [showMobileMenu, setShowMobileMenu] = useState(false);
+  const [mobileMenuKey, setMobileMenuKey] = useState(null);
   const [, setTick] = useState(0);
+  const currentMenuKey = `${user.id}-${activeTab}`;
+  const showMobileMenu = mobileMenuKey === currentMenuKey;
 
   const currentTab = navItems.find((item) => item.id === activeTab) || navItems[0];
   const userRoleLabel = user.role_label || user.roleLabel || "";
@@ -47,7 +49,7 @@ export default function AppShell({
   useEffect(() => {
     if (!showMobileMenu) return undefined;
     function handleKeyDown(event) {
-      if (event.key === "Escape") setShowMobileMenu(false);
+      if (event.key === "Escape") setMobileMenuKey(null);
     }
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
@@ -187,7 +189,7 @@ export default function AppShell({
             <button
               type="button"
               className="btn-outline-sm mobile-role-select"
-              onClick={() => setShowMobileMenu((prev) => !prev)}
+              onClick={() => setMobileMenuKey((prev) => (prev === currentMenuKey ? null : currentMenuKey))}
               aria-expanded={showMobileMenu}
               aria-controls="mobile-role-drawer"
               aria-label={showMobileMenu ? "Close role switcher" : "Switch role"}
@@ -212,7 +214,7 @@ export default function AppShell({
               <button
                 type="button"
                 className="icon-close-btn"
-                onClick={() => setShowMobileMenu(false)}
+                onClick={() => setMobileMenuKey(null)}
                 aria-label="Close role switcher"
               >
                 <IconX size={16} />
@@ -231,7 +233,7 @@ export default function AppShell({
                     aria-pressed={isCurrent}
                     onClick={() => {
                       onSwitchUser(profile);
-                      setShowMobileMenu(false);
+                      setMobileMenuKey(null);
                     }}
                   >
                     <span className="mini-avatar">{profile.initials}</span>
@@ -260,7 +262,7 @@ export default function AppShell({
                 type="button"
                 className="btn-outline-sm"
                 onClick={() => {
-                  setShowMobileMenu(false);
+                  setMobileMenuKey(null);
                   onLogout();
                 }}
               >

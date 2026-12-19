@@ -81,3 +81,15 @@
   - On narrow mobile viewports (`<= 520px`), letting `.toolbar-row .search-wrap` span `flex-basis: 100%` keeps search placeholders legible above the result count instead of clipping beside it.
   - Verified `PharmacyOrderPanel.jsx` and `PharmacyOrderList.jsx` already have zero emojis and use clean neutral editorial tokens.
 ---
+
+## 2026-12-19 - US-006
+- Completed comprehensive end-to-end audit and polish across frontend, backend, and live browser (`1440x900` desktop and `390x844` mobile).
+- Fixed false offline / `Local Demo` fallback on slow mutations: increased `REQUEST_TIMEOUT_MS` to `12000` in `frontend/src/api.js`, added `syncInFlightRef` deduplication in `frontend/src/App.jsx`, applied immediate state updates on mutation success, and moved `syncAll({ quiet: true })` outside mutation `try/catch` blocks.
+- Fixed mobile role switcher drawer opening off-screen when scrolled: made `.mobile-drawer` `position: fixed; top: 68px; left: 12px; right: 12px; z-index: 45;` in `frontend/src/index.css` and keyed `mobileMenuKey` by `${user.id}-${activeTab}` in `frontend/src/components/AppShell.jsx` so it closes automatically on role or tab change without `setState` in `useEffect`.
+- Fixed `Neha Mehta` initials (`"NS"` -> `"NM"`) in `backend/app/store.py` and `frontend/src/data/mockData.js`.
+- Saved full audit report to `tasks/audit-minimalist-dashboard.md`.
+- Verified: `npm run lint` (0 warnings, 0 errors), `npm run build` (passed), `compileall -W error` (passed), `tests/test_api.py` (12/12 passed), static emoji/dialog/secret/CSS scan (0 issues), and live browser re-verification (0 console errors, 0 HTTP >= 400 errors, 0 horizontal overflow).
+- **Learnings for future iterations:**
+  - Never `await syncAll()` inside the same `try/catch` block as a mutation that falls back to local demo state — a slow background poll will falsely trigger the offline fallback even when the mutation succeeded.
+  - Deriving `showMobileMenu = mobileMenuKey === \`${user.id}-${activeTab}\`` avoids `react(set-state-in-effect)` lint warnings while guaranteeing the drawer closes on every role/tab transition.
+---

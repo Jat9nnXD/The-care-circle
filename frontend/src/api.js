@@ -1,7 +1,7 @@
 /* Complete API client for The Care Circle backend (FastAPI) */
 
 const API_BASE = (import.meta.env.VITE_API_URL || "http://localhost:8000").replace(/\/+$/, "");
-const REQUEST_TIMEOUT_MS = 5000;
+const REQUEST_TIMEOUT_MS = 12000;
 
 async function requestJson(path, options = {}) {
   const controller = new AbortController();

@@ -155,7 +155,7 @@ class CareCircleStore:
             ),
             AuthorisedPerson(
                 id="p2",
-                initials="NS",
+                initials="NM",
                 name="Neha Mehta",
                 relation="Daughter",
                 role="Family Member (Backup)",
@@ -300,6 +300,9 @@ class CareCircleStore:
 
     def has_profile(self, patient_id: str) -> bool:
         return patient_id in self.profiles
+
+    def get_profile(self, patient_id: str) -> Profile | None:
+        return self.profiles.get(patient_id)
 
     # ---------- Medical History ----------
     def get_medical_history(self, patient_id: str) -> MedicalHistory | None:
@@ -487,6 +490,14 @@ class CareCircleStore:
                 item.read = True
                 return item
         return None
+
+    def mark_all_notifications_read(self, role: UserRole | None = None) -> int:
+        updated = 0
+        for item in self.notifications:
+            if (role is None or item.target_role == role) and not item.read:
+                item.read = True
+                updated += 1
+        return updated
 
     # ---------- Test Pharmacies & Orders ----------
     def list_pharmacies(self) -> list[Pharmacy]:

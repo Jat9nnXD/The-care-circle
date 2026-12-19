@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import AppShell from "./components/AppShell";
 import LoginPage from "./pages/LoginPage";
 import OlderAdultView from "./components/OlderAdultView";
@@ -128,50 +128,61 @@ export default function App() {
   const [pharmacyOrders, setPharmacyOrders] = useState([]);
   const [updatingOrderId, setUpdatingOrderId] = useState(null);
   const [pharmacyOrderErrors, setPharmacyOrderErrors] = useState({});
+  const syncInFlightRef = useRef(null);
 
   const syncAll = useCallback(async ({ quiet = false } = {}) => {
-    if (!quiet) setRefreshing(true);
-    try {
-      const [
-        medRes,
-        reqRes,
-        peopleRes,
-        checkRes,
-        pharmRes,
-        orderRes,
-        nOld,
-        nFam,
-        nCare,
-      ] = await Promise.all([
-        fetchMedicalHistory("older_adult"),
-        fetchRequests(),
-        fetchAuthorisedPeople(),
-        fetchCheckIns(),
-        fetchPharmacies(),
-        fetchPharmacyOrders(),
-        fetchNotifications("older_adult"),
-        fetchNotifications("family"),
-        fetchNotifications("caregiver"),
-      ]);
-
-      setMedical(normalizeMedical(medRes));
-      setRequests(Array.isArray(reqRes) ? reqRes.map(normalizeRequest) : []);
-      setAuthorisedPeople(Array.isArray(peopleRes) ? peopleRes : []);
-      setCheckIns(Array.isArray(checkRes) ? checkRes : []);
-      if (Array.isArray(pharmRes) && pharmRes.length > 0) setPharmacies(pharmRes);
-      setPharmacyOrders(Array.isArray(orderRes) ? orderRes : []);
-      setNotificationsByRole({
-        older_adult: Array.isArray(nOld) ? nOld : [],
-        family: Array.isArray(nFam) ? nFam : [],
-        caregiver: Array.isArray(nCare) ? nCare : [],
-      });
-      setLastSyncedAt(new Date().toISOString());
-      setApiOnline(true);
-    } catch {
-      setApiOnline(false);
-    } finally {
-      if (!quiet) setRefreshing(false);
+    if (syncInFlightRef.current) {
+      return syncInFlightRef.current;
     }
+
+    if (!quiet) setRefreshing(true);
+    const run = (async () => {
+      try {
+        const [
+          medRes,
+          reqRes,
+          peopleRes,
+          checkRes,
+          pharmRes,
+          orderRes,
+          nOld,
+          nFam,
+          nCare,
+        ] = await Promise.all([
+          fetchMedicalHistory("older_adult"),
+          fetchRequests(),
+          fetchAuthorisedPeople(),
+          fetchCheckIns(),
+          fetchPharmacies(),
+          fetchPharmacyOrders(),
+          fetchNotifications("older_adult"),
+          fetchNotifications("family"),
+          fetchNotifications("caregiver"),
+        ]);
+
+        setMedical(normalizeMedical(medRes));
+        setRequests(Array.isArray(reqRes) ? reqRes.map(normalizeRequest) : []);
+        setAuthorisedPeople(Array.isArray(peopleRes) ? peopleRes : []);
+        setCheckIns(Array.isArray(checkRes) ? checkRes : []);
+        if (Array.isArray(pharmRes) && pharmRes.length > 0) setPharmacies(pharmRes);
+        setPharmacyOrders(Array.isArray(orderRes) ? orderRes : []);
+        setNotificationsByRole({
+          older_adult: Array.isArray(nOld) ? nOld : [],
+          family: Array.isArray(nFam) ? nFam : [],
+          caregiver: Array.isArray(nCare) ? nCare : [],
+        });
+        setLastSyncedAt(new Date().toISOString());
+        setApiOnline(true);
+      } catch {
+        setApiOnline(false);
+      } finally {
+        syncInFlightRef.current = null;
+        if (!quiet) setRefreshing(false);
+      }
+    })();
+
+    syncInFlightRef.current = run;
+    return run;
   }, []);
 
   useEffect(() => {
@@ -224,11 +235,11 @@ export default function App() {
   }
 
   async function handleCreateRequest(payload) {
+    let created;
     try {
-      const created = await createCareRequest(payload);
+      created = normalizeRequest(await createCareRequest(payload));
       setApiOnline(true);
-      await syncAll({ quiet: true });
-      return created;
+      setRequests((prev) => [created, ...prev.filter((item) => item.id !== created.id)]);
     } catch (error) {
       if (error?.status) throw error;
       setApiOnline(false);
@@ -243,62 +254,68 @@ export default function App() {
       setRequests((prev) => [localReq, ...prev]);
       return localReq;
     }
+    syncAll({ quiet: true });
+    return created;
   }
 
   async function handleAssignCaregiver(requestId, personId) {
     try {
-      await assignCaregiver(requestId, { person_id: personId });
+      const updated = normalizeRequest(await assignCaregiver(requestId, { person_id: personId }));
       setApiOnline(true);
-      await syncAll({ quiet: true });
+      setRequests((prev) => prev.map((item) => (item.id === requestId ? updated : item)));
     } catch (error) {
       if (error?.status) throw error;
       setApiOnline(false);
       throw new Error("Backend is offline — reconnect to assign a caregiver.");
     }
+    syncAll({ quiet: true });
   }
 
   async function handleCaregiverAction(requestId, payload) {
     try {
-      await updateCareRequestStatus(requestId, payload);
+      const updated = normalizeRequest(await updateCareRequestStatus(requestId, payload));
       setApiOnline(true);
-      await syncAll({ quiet: true });
+      setRequests((prev) => prev.map((item) => (item.id === requestId ? updated : item)));
     } catch (error) {
       if (error?.status) throw error;
       setApiOnline(false);
       throw new Error("Backend is offline — reconnect to update this task.");
     }
+    syncAll({ quiet: true });
   }
 
   async function handleEscalateRequest(requestId, reason) {
     try {
-      await escalateCareRequest(requestId, { reason });
+      const updated = normalizeRequest(await escalateCareRequest(requestId, { reason }));
       setApiOnline(true);
-      await syncAll({ quiet: true });
+      setRequests((prev) => prev.map((item) => (item.id === requestId ? updated : item)));
     } catch (error) {
       if (error?.status) throw error;
       setApiOnline(false);
       throw new Error("Backend is offline — reconnect to escalate this request.");
     }
+    syncAll({ quiet: true });
   }
 
   async function handleRunEscalationCheck(timeoutMinutes = 2) {
+    let escalated;
     try {
-      const escalated = await runEscalationCheck(timeoutMinutes);
+      escalated = await runEscalationCheck(timeoutMinutes);
       setApiOnline(true);
-      await syncAll({ quiet: true });
-      return escalated;
     } catch (error) {
       if (error?.status) throw error;
       setApiOnline(false);
       throw new Error("Backend is offline — reconnect to run an escalation check.");
     }
+    await syncAll({ quiet: true });
+    return escalated;
   }
 
   async function handleCreateCheckIn(payload) {
     try {
-      await createCheckIn(payload);
+      const created = await createCheckIn(payload);
       setApiOnline(true);
-      await syncAll({ quiet: true });
+      setCheckIns((prev) => [created, ...prev.filter((item) => item.id !== created.id)]);
     } catch (error) {
       if (error?.status) throw error;
       setApiOnline(false);
@@ -313,14 +330,24 @@ export default function App() {
         },
         ...prev,
       ]);
+      return;
     }
+    syncAll({ quiet: true });
   }
 
   async function handleMarkNotificationRead(notificationId) {
     try {
       await markNotificationRead(notificationId);
       setApiOnline(true);
-      await syncAll({ quiet: true });
+      setNotificationsByRole((prev) => {
+        const next = { ...prev };
+        for (const roleKey of Object.keys(next)) {
+          next[roleKey] = next[roleKey].map((n) =>
+            n.id === notificationId ? { ...n, read: true } : n
+          );
+        }
+        return next;
+      });
     } catch (error) {
       if (error?.status) throw error;
       setApiOnline(false);
@@ -333,7 +360,9 @@ export default function App() {
         }
         return next;
       });
+      return;
     }
+    syncAll({ quiet: true });
   }
 
   async function handleMarkAllNotificationsRead(role) {
@@ -377,24 +406,25 @@ export default function App() {
       const created = await addAuthorisedPerson(payload);
       setApiOnline(true);
       setAuthorisedPeople((prev) => [...prev, created]);
-      await syncAll({ quiet: true });
     } catch (error) {
       if (error?.status) throw error;
       setApiOnline(false);
       throw new Error("Backend is offline — reconnect to save a trusted person.");
     }
+    syncAll({ quiet: true });
   }
 
   async function handleDeleteAuthorisedPerson(personId) {
     try {
       await deleteAuthorisedPerson(personId);
       setApiOnline(true);
-      await syncAll({ quiet: true });
+      setAuthorisedPeople((prev) => prev.filter((item) => item.id !== personId));
     } catch (error) {
       if (error?.status) throw error;
       setApiOnline(false);
       throw new Error("Backend is offline — reconnect to remove this trusted person.");
     }
+    syncAll({ quiet: true });
   }
 
   async function handlePlacePharmacyOrder(payload) {
