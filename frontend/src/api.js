@@ -2,7 +2,7 @@
 
 const DEFAULT_API_BASE = import.meta.env.DEV ? "http://localhost:8000" : "";
 const API_BASE = (import.meta.env.VITE_API_URL ?? DEFAULT_API_BASE).replace(/\/+$/, "");
-const REQUEST_TIMEOUT_MS = 12000;
+const REQUEST_TIMEOUT_MS = 30000;
 let authToken = null;
 let onUnauthorizedHandler = null;
 
@@ -45,6 +45,15 @@ async function requestJson(path, options = {}) {
       const err = new Error(detail);
       err.status = response.status;
       throw err;
+    }
+
+    const contentType = (response.headers.get("content-type") || "").toLowerCase();
+    if (!contentType.includes("application/json")) {
+      throw new Error(
+        API_BASE
+          ? `Server returned an unexpected response (${response.status}). Check your Render backend URL.`
+          : "Backend URL (VITE_API_URL) is not configured in this APK build yet."
+      );
     }
 
     return await response.json();
