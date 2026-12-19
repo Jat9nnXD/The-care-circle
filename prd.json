@@ -86,8 +86,8 @@
         "Verify in browser"
       ],
       "priority": 5,
-      "passes": false,
-      "notes": ""
+      "passes": true,
+      "notes": "Rebuilt CaregiverView.jsx from scratch with neutral editorial On-Duty Quick Reference strip (blood group, allergies, 1-tap tel links for Primary Family & Doctor), 4 clickable KPI cards (Needs Reply, In Progress, Completed -> expands & scrolls to Completed History, Pharmacy Orders -> switches to pharmacy tab pre-filtered to active via module-scoped pendingOrderFilter handoff), live search + 6 filter pills (All Open, Needs Reply, In Progress, Urgent, Important, Normal) with counts + Clear filters empty state, Accept / Decline (inline optional reason + Confirm Decline / Cancel) / Mark Completed (optional note), collapsible Completed History, compact ActivityTimeline, filterable Pharmacy Pickups tab (All, Active, Delivered) without duplicate heading, and Alerts tab wired with Mark all read. Updated App.jsx with lastSyncedAt passed to AppShell, visibility-aware 8s polling (pauses when document.hidden, resumes with quiet sync on visibilitychange), handleMarkAllNotificationsRead(role) wired to all three role views, normalizeRequest/normalizeMedical on initial/synced/local records, and honest offline/HTTP error handling across all mutation handlers. Fixed PharmacyOrderList spacing by changing .order-pharmacy-info to a flex column (pharmacy name cleanly above fulfillment line) and gave .toolbar-row .search-wrap full width on <=520px mobile so placeholders never clip. Verified: oxlint 0 warnings/errors, vite build passed, EMOJI_COUNT=0, DIALOG_COUNT=0, 0 camelCase property fallbacks, browser desktop+mobile PASS."
     },
     {
       "id": "US-006",

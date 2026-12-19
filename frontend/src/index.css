@@ -1023,6 +1023,13 @@ button.kpi-card.is-ok:hover {
   max-width: 420px;
 }
 
+@media (max-width: 520px) {
+  .toolbar-row .search-wrap {
+    flex-basis: 100%;
+    max-width: none;
+  }
+}
+
 .search-icon {
   position: absolute;
   left: 12px;
@@ -2203,22 +2210,26 @@ button.kpi-card.is-ok:hover {
 .order-pharmacy-info {
   min-width: 0;
   flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
 }
 
 .order-pharmacy-name {
-  display: inline-flex;
+  display: flex;
   align-items: center;
   gap: 7px;
+  flex-wrap: wrap;
 }
 
 .order-fulfillment {
-  display: inline-flex;
+  display: flex;
   align-items: center;
   gap: 6px;
   flex-wrap: wrap;
   font-size: 0.83rem;
   color: var(--ink-700);
-  margin: 4px 0 0;
+  margin: 0;
 }
 
 .order-meds {
