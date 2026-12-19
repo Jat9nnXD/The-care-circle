@@ -32,8 +32,8 @@
         "Verify in browser"
       ],
       "priority": 2,
-      "passes": false,
-      "notes": ""
+      "passes": true,
+      "notes": "Rebuilt LoginPage.jsx (neutral editorial two-column picker, radiogroup/radio keyboard arrow/Home/End nav, honest demo note), AppShell.jsx (slim sidebar with hairline active indicator, 1-click role switcher, Sign Out, topbar with Live API/Local Demo pill + IconWifiOff + lastSyncedAt + Refresh, mobile bottom nav max 5 tabs + accessible mobile role switcher drawer with Escape/close/Sign Out), and shared.jsx (KpiCard, ActivityTimeline, ConfirmModal via createPortal with Escape/backdrop/focus restoration, NotificationsPanel with Mark all read, MedicalSummaryCards, AuthorisedPeopleSection with search + ConfirmModal delete guard). Fixed desktop Role toggle specificity, ConfirmModal portal backdrop under .view-enter transform, and mobile topbar icon-only Refresh/Role buttons. Verified: oxlint 0 warnings/errors, vite build passed, EMOJI_COUNT=0, DIALOG_COUNT=0, browser desktop+mobile PASS."
     },
     {
       "id": "US-003",

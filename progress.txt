@@ -24,3 +24,16 @@
   - All existing JSX files already tolerate snake_case for `medical` and `requests` (`req.preferred_time || req.preferredTime`).
   - Also added missing `.order-pharmacy-info` and `.order-pharmacy-name` styles that were referenced in `PharmacyOrderList.jsx` but previously unstyled.
 ---
+
+## 2026-12-19 - US-002
+- Rebuilt `frontend/src/pages/LoginPage.jsx` from scratch with neutral editorial two-column picker (collapsing to single column on mobile), accessible `role="radiogroup"` / `role="radio"` / `aria-checked` supporting Arrow/Home/End keyboard navigation with roving `tabIndex`, crisp brand mark, zero-emoji value props, primary CTA (`Open [Role] Workspace`), and honest demo switcher disclaimer.
+- Rebuilt `frontend/src/components/AppShell.jsx` from scratch with slim desktop sidebar, hairline left active nav indicator, nav badges, compact 1-click role switcher, `Sign Out` button (`IconLogOut`), topbar with page title/subtitle, `lastSyncedAt` relative timestamp (`Synced just now` / `Not synced yet`), `Live API` / `Local Demo` pill (`IconWifiOff` when offline), Refresh button, mobile bottom navigation (max 5 tabs), and accessible mobile role switcher drawer (`aria-expanded`, `aria-controls`, Escape & X close, mobile Sign Out).
+- Rebuilt `frontend/src/components/shared.jsx` from scratch exporting `KpiCard`, `ActivityTimeline` (merged requests/check-ins/pharmacy orders/notifications sorted newest-first with safe timestamp parsing), `ConfirmModal` (rendered via `createPortal` to `document.body`, `role="dialog"`, `aria-modal="true"`, Escape/backdrop close, focus management & restoration), `NotificationsPanel` (unread dot, severity pill, relative time, `Read` + `Mark all read`), `MedicalSummaryCards` (`normalizeMedical`), and `AuthorisedPeopleSection` (live search, clear button, validated add form, `ConfirmModal` delete guard).
+- Minor targeted `frontend/src/index.css` polish: active sidebar left hairline indicator, notification unread dot/header styles, mobile drawer styles, higher-specificity `.btn-outline-sm.mobile-role-select` hide rule on desktop, and compact icon-only Refresh/Role topbar buttons below `640px`.
+- Files changed: `frontend/src/pages/LoginPage.jsx`, `frontend/src/components/AppShell.jsx`, `frontend/src/components/shared.jsx`, `frontend/src/index.css`, `prd.json`, `progress.txt`.
+- **Learnings for future iterations:**
+  - `.view-enter` applies `animation: calmFadeUp ... both` ending with `transform: translateY(0)`, which establishes a containing block for `position: fixed` descendants. Always render modals/dialogs with `createPortal(..., document.body)` so backdrops cover the full viewport.
+  - `.btn-outline-sm` sets `display: inline-flex` later in `index.css`; responsive hide overrides on buttons using `.btn-outline-sm` must match specificity (`.btn-outline-sm.mobile-role-select`).
+  - On `< 640px` mobile viewports, hide text labels inside topbar utility buttons (`.topbar-btn-label`) so page titles remain legible next to the connection pill.
+  - Promote `createPortal` modal pattern and topbar mobile label hiding if building any future overlays or header buttons.
+---

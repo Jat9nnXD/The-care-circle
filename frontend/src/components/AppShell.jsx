@@ -1,6 +1,21 @@
-import { useState } from "react";
-import { IconCareCross, IconRefresh, IconUserSwitch } from "./Icons";
+import { useEffect, useState } from "react";
+import {
+  IconCareCross,
+  IconLogOut,
+  IconRefresh,
+  IconUserSwitch,
+  IconWifiOff,
+  IconX,
+} from "./Icons";
 import { PROFILES } from "../data/mockData";
+import { formatRelativeTime, formatTimeShort } from "../utils/format";
+
+function formatSyncLabel(lastSyncedAt) {
+  if (!lastSyncedAt) return "Not synced yet";
+  const rel = formatRelativeTime(lastSyncedAt);
+  if (!rel) return "Not synced yet";
+  return rel === "Just now" ? "Synced just now" : `Synced ${rel}`;
+}
 
 export default function AppShell({
   user,
@@ -11,27 +26,51 @@ export default function AppShell({
   onLogout,
   apiOnline,
   refreshing,
+  lastSyncedAt = null,
   onRefresh,
   children,
 }) {
   const [showMobileMenu, setShowMobileMenu] = useState(false);
+  const [, setTick] = useState(0);
+
   const currentTab = navItems.find((item) => item.id === activeTab) || navItems[0];
+  const userRoleLabel = user.role_label || user.roleLabel || "";
+
+  useEffect(() => {
+    if (!lastSyncedAt) return undefined;
+    const timer = setInterval(() => {
+      setTick((value) => value + 1);
+    }, 30000);
+    return () => clearInterval(timer);
+  }, [lastSyncedAt]);
+
+  useEffect(() => {
+    if (!showMobileMenu) return undefined;
+    function handleKeyDown(event) {
+      if (event.key === "Escape") setShowMobileMenu(false);
+    }
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [showMobileMenu]);
+
+  const syncLabel = formatSyncLabel(lastSyncedAt);
+  const syncTitle = lastSyncedAt ? `Last synced ${formatTimeShort(lastSyncedAt)}` : "Not synced yet";
 
   return (
     <div className="workspace-shell">
       {/* Desktop Sidebar */}
       <aside className="sidebar" aria-label="Primary navigation">
         <div className="sidebar-brand">
-          <div className="brand-mark">
-            <IconCareCross size={20} />
+          <div className="brand-mark" style={{ width: 34, height: 34 }}>
+            <IconCareCross size={18} />
           </div>
-          <div>
+          <div style={{ minWidth: 0 }}>
             <p className="sidebar-brand-title">The Care Circle</p>
-            <p className="sidebar-brand-sub">{user.roleLabel} View</p>
+            <p className="sidebar-brand-sub">{userRoleLabel}</p>
           </div>
         </div>
 
-        <nav className="sidebar-nav">
+        <nav className="sidebar-nav" aria-label="Sections">
           {navItems.map((item) => {
             const Icon = item.icon;
             const isActive = item.id === activeTab;
@@ -40,10 +79,13 @@ export default function AppShell({
                 key={item.id}
                 type="button"
                 className={`side-nav-btn ${isActive ? "active" : ""}`}
+                aria-current={isActive ? "page" : undefined}
                 onClick={() => onTabChange(item.id)}
               >
-                <Icon size={19} />
-                <span>{item.label}</span>
+                <Icon size={18} />
+                <span style={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                  {item.label}
+                </span>
                 {item.badge > 0 && (
                   <span className={`side-nav-badge tabular ${item.badgeAlert ? "alert" : ""}`}>
                     {item.badge}
@@ -54,56 +96,79 @@ export default function AppShell({
           })}
         </nav>
 
-        {/* Quick 1-click role switcher for effortless coordination & hackathon demo */}
-        <div className="sidebar-section">
-          <p className="sidebar-mini-label">Switch Role</p>
-          <div className="role-switch-list">
-            {PROFILES.map((profile) => {
-              const isCurrent = profile.id === user.id;
-              return (
-                <button
-                  key={profile.id}
-                  type="button"
-                  className={`role-switch-btn ${isCurrent ? "active" : ""}`}
-                  onClick={() => onSwitchUser(profile)}
-                >
-                  <span className="mini-avatar">{profile.initials}</span>
-                  <span style={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                    {profile.name} · {profile.roleLabel.split(" ")[0]}
-                  </span>
-                </button>
-              );
-            })}
+        <div className="sidebar-footer">
+          <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+            <p className="sidebar-mini-label">Switch Role</p>
+            <div className="role-switch-list">
+              {PROFILES.map((profile) => {
+                const isCurrent = profile.id === user.id;
+                const roleLabel = profile.role_label || profile.roleLabel || "";
+                return (
+                  <button
+                    key={profile.id}
+                    type="button"
+                    className={`role-switch-btn ${isCurrent ? "active" : ""}`}
+                    aria-pressed={isCurrent}
+                    onClick={() => onSwitchUser(profile)}
+                  >
+                    <span className="mini-avatar">{profile.initials}</span>
+                    <span
+                      style={{
+                        minWidth: 0,
+                        overflow: "hidden",
+                        textOverflow: "ellipsis",
+                        whiteSpace: "nowrap",
+                      }}
+                    >
+                      {profile.name} · {roleLabel.split(" ")[0]}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
           </div>
-        </div>
 
-        <button type="button" className="btn-outline-sm" onClick={onLogout} style={{ justifyContent: "center" }}>
-          <IconUserSwitch size={15} />
-          <span>Sign Out Screen</span>
-        </button>
+          <button
+            type="button"
+            className="btn-outline-sm"
+            onClick={onLogout}
+            style={{ width: "100%", justifyContent: "center" }}
+          >
+            <IconLogOut size={15} />
+            <span>Sign Out</span>
+          </button>
+        </div>
       </aside>
 
       {/* Main Column */}
       <div className="workspace-main">
         <header className="workspace-topbar">
           <div className="topbar-left">
-            <div className="brand-mark mobile-brand-mark" style={{ width: 34, height: 34 }}>
-              <IconCareCross size={18} />
+            <div className="brand-mark mobile-brand-mark" style={{ width: 32, height: 32 }}>
+              <IconCareCross size={17} />
             </div>
             <div style={{ minWidth: 0 }}>
               <p className="topbar-title">{currentTab?.title || currentTab?.label}</p>
               <p className="topbar-sub">
-                {user.name} · {user.roleLabel}
+                {user.name} · {userRoleLabel}
               </p>
             </div>
           </div>
 
           <div className="topbar-right">
+            <span className="sync-meta tabular" title={syncTitle}>
+              {syncLabel}
+            </span>
+
             <span
               className={`status-dot-pill ${apiOnline ? "" : "offline"}`}
-              title={apiOnline ? "Connected to FastAPI backend" : "Backend offline — using local demo mode"}
+              title={
+                apiOnline
+                  ? "Connected to FastAPI backend"
+                  : "Backend offline — using local demo mode"
+              }
             >
-              <span className="status-dot" />
+              {apiOnline ? <span className="status-dot" /> : <IconWifiOff size={13} />}
               <span>{apiOnline ? "Live API" : "Local Demo"}</span>
             </span>
 
@@ -113,46 +178,97 @@ export default function AppShell({
               onClick={onRefresh}
               disabled={refreshing}
               aria-label="Refresh data"
+              title={syncTitle}
             >
               <IconRefresh size={15} />
-              <span>{refreshing ? "Syncing..." : "Refresh"}</span>
+              <span className="topbar-btn-label">{refreshing ? "Syncing..." : "Refresh"}</span>
             </button>
 
             <button
               type="button"
               className="btn-outline-sm mobile-role-select"
               onClick={() => setShowMobileMenu((prev) => !prev)}
+              aria-expanded={showMobileMenu}
+              aria-controls="mobile-role-drawer"
+              aria-label={showMobileMenu ? "Close role switcher" : "Switch role"}
             >
-              <IconUserSwitch size={15} />
-              <span>Role</span>
+              {showMobileMenu ? <IconX size={15} /> : <IconUserSwitch size={15} />}
+              <span className="topbar-btn-label">Role</span>
             </button>
           </div>
         </header>
 
-        {/* Mobile inline role switcher */}
+        {/* Mobile Role Switcher Drawer */}
         {showMobileMenu && (
-          <div
-            className="panel notice-enter"
-            style={{ margin: "10px 16px 0", padding: 12, display: "flex", flexDirection: "column", gap: 6 }}
+          <section
+            id="mobile-role-drawer"
+            className="panel mobile-drawer notice-enter"
+            aria-label="Switch active profile"
           >
-            <p className="sidebar-mini-label">Switch Active Profile</p>
-            {PROFILES.map((profile) => (
+            <div className="mobile-drawer-head">
+              <p className="sidebar-mini-label" style={{ padding: 0 }}>
+                Switch Active Profile
+              </p>
               <button
-                key={profile.id}
                 type="button"
-                className={`role-switch-btn ${profile.id === user.id ? "active" : ""}`}
+                className="icon-close-btn"
+                onClick={() => setShowMobileMenu(false)}
+                aria-label="Close role switcher"
+              >
+                <IconX size={16} />
+              </button>
+            </div>
+
+            <div className="role-switch-list">
+              {PROFILES.map((profile) => {
+                const isCurrent = profile.id === user.id;
+                const roleLabel = profile.role_label || profile.roleLabel || "";
+                return (
+                  <button
+                    key={profile.id}
+                    type="button"
+                    className={`role-switch-btn ${isCurrent ? "active" : ""}`}
+                    aria-pressed={isCurrent}
+                    onClick={() => {
+                      onSwitchUser(profile);
+                      setShowMobileMenu(false);
+                    }}
+                  >
+                    <span className="mini-avatar">{profile.initials}</span>
+                    <span>
+                      {profile.name} — {roleLabel}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+
+            <div
+              style={{
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "space-between",
+                gap: 10,
+                paddingTop: 8,
+                borderTop: "1px solid var(--border)",
+              }}
+            >
+              <span className="field-note tabular" title={syncTitle}>
+                {syncLabel}
+              </span>
+              <button
+                type="button"
+                className="btn-outline-sm"
                 onClick={() => {
-                  onSwitchUser(profile);
                   setShowMobileMenu(false);
+                  onLogout();
                 }}
               >
-                <span className="mini-avatar">{profile.initials}</span>
-                <span>
-                  {profile.name} — {profile.roleLabel}
-                </span>
+                <IconLogOut size={14} />
+                <span>Sign Out</span>
               </button>
-            ))}
-          </div>
+            </div>
+          </section>
         )}
 
         <main key={`${user.id}-${activeTab}`} className="workspace-body view-enter">
@@ -160,7 +276,7 @@ export default function AppShell({
         </main>
       </div>
 
-      {/* Mobile Bottom Navigation */}
+      {/* Mobile Bottom Navigation (max 5 tabs) */}
       <nav className="bottom-nav" aria-label="Mobile navigation">
         {navItems.slice(0, 5).map((item) => {
           const Icon = item.icon;
@@ -170,9 +286,10 @@ export default function AppShell({
               key={item.id}
               type="button"
               className={`bottom-nav-btn ${isActive ? "active" : ""}`}
+              aria-current={isActive ? "page" : undefined}
               onClick={() => onTabChange(item.id)}
             >
-              <Icon size={20} />
+              <Icon size={19} />
               {item.badge > 0 && <span className="nav-count tabular">{item.badge}</span>}
               <span>{item.shortLabel || item.label}</span>
             </button>

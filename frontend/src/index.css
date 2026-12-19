@@ -406,6 +406,7 @@ select:focus-visible {
   font-weight: 500;
   text-align: left;
   cursor: pointer;
+  position: relative;
 }
 
 .side-nav-btn:hover {
@@ -417,6 +418,17 @@ select:focus-visible {
   background: var(--bg-accent-tint);
   color: var(--brand);
   font-weight: 600;
+}
+
+.side-nav-btn.active::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 8px;
+  bottom: 8px;
+  width: 2.5px;
+  border-radius: 999px;
+  background: var(--brand);
 }
 
 .side-nav-badge {
@@ -638,8 +650,40 @@ select:focus-visible {
 }
 
 @media (min-width: 900px) {
-  .mobile-role-select {
+  .mobile-role-select,
+  .btn-outline-sm.mobile-role-select {
     display: none;
+  }
+}
+
+.topbar-btn-label {
+  display: inline;
+}
+
+@media (max-width: 639px) {
+  .workspace-topbar {
+    padding: 11px 14px;
+    gap: 8px;
+  }
+
+  .topbar-right {
+    gap: 6px;
+  }
+
+  .topbar-btn-label {
+    display: none;
+  }
+
+  .topbar-right .btn-outline-sm {
+    width: 36px;
+    height: 36px;
+    padding: 0;
+    justify-content: center;
+  }
+
+  .status-dot-pill {
+    padding: 4px 8px;
+    font-size: 0.72rem;
   }
 }
 
@@ -1562,6 +1606,76 @@ button.kpi-card.is-ok:hover {
 
 .notif-item.unread {
   background: var(--bg-accent-tint);
+}
+
+.notif-header-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 18px;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-surface);
+}
+
+.unread-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--brand);
+  flex-shrink: 0;
+  margin-top: 7px;
+}
+
+.unread-dot.urgent {
+  background: var(--alert-ink);
+}
+
+.unread-dot.warning {
+  background: var(--warn-ink);
+}
+
+.unread-dot.success {
+  background: var(--ok-ink);
+}
+
+.mobile-drawer {
+  margin: 10px 16px 0;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+@media (min-width: 900px) {
+  .mobile-drawer {
+    display: none;
+  }
+}
+
+.mobile-drawer-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.icon-close-btn {
+  width: 32px;
+  height: 32px;
+  border-radius: var(--r-sm);
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--ink-500);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.icon-close-btn:hover {
+  background: var(--bg-subtle);
+  color: var(--ink-900);
 }
 
 /* =====================================================================
