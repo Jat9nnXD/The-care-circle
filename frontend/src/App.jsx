@@ -23,6 +23,7 @@ import {
   assignCaregiver,
   checkAppointmentReminders,
   checkMissedMedications,
+  connectWithFamilyCode,
   createAppointment,
   createCareRequest,
   createCheckIn,
@@ -36,6 +37,7 @@ import {
   fetchAuthorisedPeople,
   fetchCheckIns,
   fetchCurrentUser,
+  fetchFamilyLinks,
   fetchMedicalHistory,
   fetchMedicationLogs,
   fetchMedications,
@@ -48,6 +50,7 @@ import {
   logoutUser,
   markAllNotificationsRead,
   markNotificationRead,
+  regenerateFamilyCode,
   runAutomationChecks,
   runEscalationCheck,
   sendAssistantChat,
@@ -149,7 +152,9 @@ export default function App() {
   const [activeTab, setActiveTab] = useState("home");
   // Secondary views: null | "appointments" | "emergency" | "family" | "services"
   const [subView, setSubView] = useState(null);
-  const activePatientId = user?.role === "older_adult" ? user.id : "older_adult";
+  const [selectedPatientId, setSelectedPatientId] = useState("older_adult");
+  const activePatientId = user?.role === "older_adult" ? user.id : selectedPatientId;
+  const [familyLinks, setFamilyLinks] = useState(null);
 
   const [apiOnline, setApiOnline] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -231,6 +236,7 @@ export default function App() {
             nOld,
             nFam,
             nCare,
+            famLinksRes,
           ] = await Promise.all([
             fetchProfiles().catch(() => []),
             fetchMedicalHistory(activePatientId),
@@ -245,10 +251,12 @@ export default function App() {
             fetchNotifications("older_adult"),
             fetchNotifications("family"),
             fetchNotifications("caregiver"),
+            fetchFamilyLinks().catch(() => null),
           ]);
 
           if (!userRef.current) return;
           if (Array.isArray(profRes)) setProfiles(profRes);
+          if (famLinksRes) setFamilyLinks(famLinksRes);
           setMedical(normalizeMedical(medRes));
           setRequests(Array.isArray(reqRes) ? reqRes.map(normalizeRequest) : []);
           setAuthorisedPeople(Array.isArray(peopleRes) ? peopleRes : []);
@@ -577,6 +585,22 @@ export default function App() {
     }
   }
 
+  async function handleRegenerateFamilyCode() {
+    const res = await regenerateFamilyCode();
+    setFamilyLinks((prev) => ({ ...(prev || {}), my_code: res.code }));
+    await syncAll({ quiet: true });
+    return res;
+  }
+
+  async function handleConnectFamilyCode(code) {
+    const link = await connectWithFamilyCode(code);
+    if (link?.patient_id) {
+      setSelectedPatientId(link.patient_id);
+    }
+    await syncAll({ quiet: true });
+    return link;
+  }
+
   async function handleTriggerSos(reasonText) {
     setSosBusy(true);
     setSosError("");
@@ -731,6 +755,11 @@ export default function App() {
           authorisedPeople={authorisedPeople}
           checkIns={checkIns}
           notifications={roleNotifications}
+          familyLinks={familyLinks}
+          activePatientId={activePatientId}
+          onRegenerateFamilyCode={handleRegenerateFamilyCode}
+          onConnectFamilyCode={handleConnectFamilyCode}
+          onSelectSenior={(pid) => setSelectedPatientId(pid)}
           onTabChange={handleTabChange}
           onOpenAppointments={() => setSubView("appointments")}
           onOpenFamily={() => setSubView("family")}
@@ -789,6 +818,11 @@ export default function App() {
           authorisedPeople={authorisedPeople}
           checkIns={checkIns}
           notifications={roleNotifications}
+          familyLinks={familyLinks}
+          activePatientId={activePatientId}
+          onRegenerateFamilyCode={handleRegenerateFamilyCode}
+          onConnectFamilyCode={handleConnectFamilyCode}
+          onSelectSenior={(pid) => setSelectedPatientId(pid)}
           onTabChange={handleTabChange}
           onOpenAppointments={() => setSubView("appointments")}
           onOpenFamily={() => setSubView("family")}
@@ -847,6 +881,11 @@ export default function App() {
         <ProfileView
           user={user}
           medical={medical}
+          familyLinks={familyLinks}
+          activePatientId={activePatientId}
+          onRegenerateFamilyCode={handleRegenerateFamilyCode}
+          onConnectFamilyCode={handleConnectFamilyCode}
+          onSelectSenior={(pid) => setSelectedPatientId(pid)}
           browserNotifPerm={browserNotifPerm}
           onEnableBrowserNotifications={handleEnableBrowserNotifications}
           onOpenEmergency={() => setSubView("emergency")}

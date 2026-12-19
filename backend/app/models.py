@@ -501,3 +501,39 @@ class AuthSessionResult(BaseModel):
     token: str
     user: Profile
     is_new_user: bool = False
+
+
+# -------------------- Parent-to-Child / Caregiver Pairing Codes --------------------
+class FamilyCodeResult(BaseModel):
+    patient_id: str
+    code: str
+    updated_at: str
+
+
+class FamilyConnectInput(BaseModel):
+    code: str = Field(min_length=4, max_length=16)
+
+    @field_validator("code")
+    @classmethod
+    def normalize_code(cls, value: str) -> str:
+        cleaned = value.strip().upper().replace("-", "").replace(" ", "")
+        if len(cleaned) < 4:
+            raise ValueError("Please enter a valid connect code.")
+        return cleaned
+
+
+class FamilyLinkMember(BaseModel):
+    id: str
+    patient_id: str
+    patient_name: str = ""
+    member_user_id: str
+    member_name: str
+    member_role: Literal["family", "caregiver"]
+    member_phone: str = ""
+    created_at: str
+
+
+class FamilyLinksResult(BaseModel):
+    my_code: Optional[str] = None
+    linked_seniors: list[FamilyLinkMember] = Field(default_factory=list)
+    linked_members: list[FamilyLinkMember] = Field(default_factory=list)

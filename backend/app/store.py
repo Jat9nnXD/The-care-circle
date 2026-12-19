@@ -23,6 +23,8 @@ from .models import (
     CareRequestCreate,
     CheckIn,
     CheckInCreate,
+    FamilyCodeResult,
+    FamilyLinkMember,
     MedicalHistory,
     Medication,
     MedicationCreate,
@@ -329,6 +331,8 @@ class CareCircleStore:
         self.pharmacy_orders: list[PharmacyOrder] = []
         self.otp_codes: dict[str, dict] = {}
         self.user_sessions: dict[str, dict] = {}
+        self.family_codes: dict[str, dict] = {}
+        self.family_links: list[FamilyLinkMember] = []
 
         today = datetime.now().date()
         self.medications: list[Medication] = [
@@ -1117,6 +1121,63 @@ class CareCircleStore:
 
     def delete_session(self, token: str) -> None:
         self.user_sessions.pop(token, None)
+
+    # ---------- Family Pairing Codes ----------
+    @staticmethod
+    def _generate_pair_code() -> str:
+        alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+        return "".join(secrets.choice(alphabet) for _ in range(6))
+
+    def get_or_create_family_code(self, patient_id: str) -> FamilyCodeResult:
+        existing = self.family_codes.get(patient_id)
+        if existing:
+            return FamilyCodeResult(**existing)
+        return self.regenerate_family_code(patient_id)
+
+    def regenerate_family_code(self, patient_id: str) -> FamilyCodeResult:
+        used = {v["code"] for v in self.family_codes.values()}
+        code = self._generate_pair_code()
+        while code in used:
+            code = self._generate_pair_code()
+        now = utc_now_iso()
+        rec = {"patient_id": patient_id, "code": code, "updated_at": now}
+        self.family_codes[patient_id] = rec
+        return FamilyCodeResult(**rec)
+
+    def connect_with_family_code(self, code: str, member: Profile) -> FamilyLinkMember:
+        norm = code.strip().upper().replace("-", "").replace(" ", "")
+        patient_id = next(
+            (pid for pid, rec in self.family_codes.items() if rec["code"] == norm),
+            None,
+        )
+        if not patient_id:
+            raise ValueError("Invalid family connect code. Please ask the senior citizen to check their code.")
+        existing = next(
+            (l for l in self.family_links if l.patient_id == patient_id and l.member_user_id == member.id),
+            None,
+        )
+        if existing:
+            return existing
+        patient = self.profiles.get(patient_id)
+        role_val = "family" if member.role == "family" else "caregiver"
+        link = FamilyLinkMember(
+            id=f"link-{uuid.uuid4().hex[:8]}",
+            patient_id=patient_id,
+            patient_name=patient.name if patient else patient_id,
+            member_user_id=member.id,
+            member_name=member.name,
+            member_role=role_val,  # type: ignore[arg-type]
+            member_phone=member.phone or "",
+            created_at=utc_now_iso(),
+        )
+        self.family_links.append(link)
+        return link
+
+    def list_linked_seniors(self, member_user_id: str) -> list[FamilyLinkMember]:
+        return [l for l in self.family_links if l.member_user_id == member_user_id]
+
+    def list_linked_members(self, patient_id: str) -> list[FamilyLinkMember]:
+        return [l for l in self.family_links if l.patient_id == patient_id]
 
 
 if config.SUPABASE_ENABLED:

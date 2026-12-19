@@ -8,10 +8,16 @@ import {
   IconUser,
 } from "./Icons";
 import { MedicalSummaryCards } from "./shared";
+import FamilyConnectCard from "./FamilyConnectCard";
 
 export default function ProfileView({
   user,
   medical,
+  familyLinks = null,
+  activePatientId = "older_adult",
+  onRegenerateFamilyCode,
+  onConnectFamilyCode,
+  onSelectSenior,
   browserNotifPerm,
   onEnableBrowserNotifications,
   onOpenEmergency,
@@ -41,6 +47,16 @@ export default function ProfileView({
           </div>
         </div>
       </section>
+
+      {/* Parent-to-Child / Caregiver Family Connect Code */}
+      <FamilyConnectCard
+        user={user}
+        familyLinks={familyLinks}
+        activePatientId={activePatientId}
+        onRegenerateCode={onRegenerateFamilyCode}
+        onConnectCode={onConnectFamilyCode}
+        onSelectSenior={onSelectSenior}
+      />
 
       {/* Emergency Assistance Shortcut */}
       <section className="cc-sos-card" style={{ textAlign: "left" }}>

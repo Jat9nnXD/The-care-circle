@@ -14,6 +14,7 @@ import {
   IconSmile,
 } from "./Icons";
 import { ActivityTimeline, AuthorisedPeopleSection, NotificationsPanel } from "./shared";
+import FamilyConnectCard from "./FamilyConnectCard";
 import { REQUEST_STATUS_META, formatRelativeTime, getTimeGreeting } from "../utils/format";
 
 export default function OlderAdultView({
@@ -25,6 +26,11 @@ export default function OlderAdultView({
   authorisedPeople = [],
   checkIns = [],
   notifications = [],
+  familyLinks = null,
+  activePatientId = "older_adult",
+  onRegenerateFamilyCode,
+  onConnectFamilyCode,
+  onSelectSenior,
   onTabChange,
   onOpenAppointments,
   onOpenFamily,
@@ -162,6 +168,15 @@ export default function OlderAdultView({
             Call trusted family members or caregivers anytime with one tap.
           </p>
         </section>
+
+        <FamilyConnectCard
+          user={user}
+          familyLinks={familyLinks}
+          activePatientId={activePatientId}
+          onRegenerateCode={onRegenerateFamilyCode}
+          onConnectCode={onConnectFamilyCode}
+          onSelectSenior={onSelectSenior}
+        />
 
         <AuthorisedPeopleSection people={authorisedPeople} canManage={false} />
 

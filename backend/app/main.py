@@ -41,6 +41,10 @@ from .models import (
     CheckIn,
     CheckInCreate,
     EscalateInput,
+    FamilyCodeResult,
+    FamilyConnectInput,
+    FamilyLinkMember,
+    FamilyLinksResult,
     MarkAllReadResult,
     MedicalHistory,
     Medication,
@@ -274,6 +278,72 @@ def logout_user(authorization: str | None = Header(default=None)) -> dict[str, b
 def list_profiles() -> list[Profile]:
     """Return the three demo user role profiles (Older Adult, Family, Caregiver)."""
     return store.list_profiles()
+
+
+# -------------------- Parent-to-Child / Caregiver Pairing Codes --------------------
+@app.get("/api/family-link/code", response_model=FamilyCodeResult, tags=["Family Pairing"])
+def get_family_connect_code(
+    current_user: Profile = Depends(require_auth),
+) -> FamilyCodeResult:
+    """Senior citizens get (or auto-generate) their unique 6-character connect code."""
+    _require_role(current_user, ("older_adult",))
+    return store.get_or_create_family_code(current_user.id)
+
+
+@app.post(
+    "/api/family-link/code/regenerate",
+    response_model=FamilyCodeResult,
+    tags=["Family Pairing"],
+)
+def regenerate_family_connect_code(
+    current_user: Profile = Depends(require_auth),
+) -> FamilyCodeResult:
+    """Generate a new unique 6-character connect code for the senior citizen."""
+    _require_role(current_user, ("older_adult",))
+    return store.regenerate_family_code(current_user.id)
+
+
+@app.post(
+    "/api/family-link/connect",
+    response_model=FamilyLinkMember,
+    status_code=201,
+    tags=["Family Pairing"],
+)
+def connect_family_member(
+    payload: FamilyConnectInput,
+    current_user: Profile = Depends(require_auth),
+) -> FamilyLinkMember:
+    """Family member or caregiver enters a senior citizen's code to link accounts."""
+    _require_role(current_user, ("family", "caregiver"))
+    try:
+        link = store.connect_with_family_code(payload.code, current_user)
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    store.add_notification(
+        target_role="older_adult",
+        request_id=None,
+        severity="success",
+        title="Family member connected",
+        message=f"{current_user.name} ({current_user.role_label}) connected to your Care Circle using your family code.",
+    )
+    return link
+
+
+@app.get("/api/family-link/members", response_model=FamilyLinksResult, tags=["Family Pairing"])
+def get_family_links(
+    current_user: Profile = Depends(require_auth),
+) -> FamilyLinksResult:
+    """Return my connect code + connected members (senior) or connected seniors (family/caregiver)."""
+    if current_user.role == "older_adult":
+        code_res = store.get_or_create_family_code(current_user.id)
+        return FamilyLinksResult(
+            my_code=code_res.code,
+            linked_members=store.list_linked_members(current_user.id),
+        )
+    return FamilyLinksResult(
+        my_code=None,
+        linked_seniors=store.list_linked_seniors(current_user.id),
+    )
 
 
 # -------------------- Medical History --------------------

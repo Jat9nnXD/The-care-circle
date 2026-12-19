@@ -25,6 +25,8 @@ from .models import (
     CareRequestCreate,
     CheckIn,
     CheckInCreate,
+    FamilyCodeResult,
+    FamilyLinkMember,
     MedicalHistory,
     Medication,
     MedicationCreate,
@@ -1371,3 +1373,173 @@ class SupabaseStore:
                 self._get_fallback_mem().user_sessions.pop(token, None)
                 return
             raise
+
+    # ---------- Family Pairing Codes ----------
+    @staticmethod
+    def _generate_pair_code() -> str:
+        alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+        return "".join(secrets.choice(alphabet) for _ in range(6))
+
+    def get_or_create_family_code(self, patient_id: str) -> FamilyCodeResult:
+        if "family_codes" in self.pending_migrations:
+            return self._get_fallback_mem().get_or_create_family_code(patient_id)
+        try:
+            rows = self._request("GET", "family_codes", params={"patient_id": f"eq.{patient_id}"})
+            self.pending_migrations.discard("family_codes")
+        except httpx.HTTPStatusError as exc:
+            if self._is_missing_table_error(exc):
+                self.pending_migrations.add("family_codes")
+                return self._get_fallback_mem().get_or_create_family_code(patient_id)
+            raise
+        if rows:
+            r = rows[0]
+            return FamilyCodeResult(
+                patient_id=r["patient_id"],
+                code=r["code"],
+                updated_at=str(r.get("updated_at") or r.get("created_at") or utc_now_iso()),
+            )
+        return self.regenerate_family_code(patient_id)
+
+    def regenerate_family_code(self, patient_id: str) -> FamilyCodeResult:
+        if "family_codes" in self.pending_migrations:
+            return self._get_fallback_mem().regenerate_family_code(patient_id)
+        code = self._generate_pair_code()
+        now = utc_now_iso()
+        try:
+            existing = self._request("GET", "family_codes", params={"patient_id": f"eq.{patient_id}"})
+            if existing:
+                rows = self._request(
+                    "PATCH",
+                    "family_codes",
+                    params={"patient_id": f"eq.{patient_id}"},
+                    json_body={"code": code, "updated_at": now},
+                )
+            else:
+                rows = self._request(
+                    "POST",
+                    "family_codes",
+                    json_body={"patient_id": patient_id, "code": code, "updated_at": now},
+                )
+            self.pending_migrations.discard("family_codes")
+            r = rows[0] if rows else {"patient_id": patient_id, "code": code, "updated_at": now}
+            return FamilyCodeResult(
+                patient_id=r["patient_id"],
+                code=r["code"],
+                updated_at=str(r.get("updated_at") or now),
+            )
+        except httpx.HTTPStatusError as exc:
+            if self._is_missing_table_error(exc):
+                self.pending_migrations.add("family_codes")
+                return self._get_fallback_mem().regenerate_family_code(patient_id)
+            raise
+
+    def connect_with_family_code(self, code: str, member: Profile) -> FamilyLinkMember:
+        norm = code.strip().upper().replace("-", "").replace(" ", "")
+        if "family_codes" in self.pending_migrations or "family_links" in self.pending_migrations:
+            return self._get_fallback_mem().connect_with_family_code(norm, member)
+        try:
+            code_rows = self._request("GET", "family_codes", params={"code": f"eq.{norm}"})
+        except httpx.HTTPStatusError as exc:
+            if self._is_missing_table_error(exc):
+                self.pending_migrations.add("family_codes")
+                return self._get_fallback_mem().connect_with_family_code(norm, member)
+            raise
+        if not code_rows:
+            raise ValueError("Invalid family connect code. Please ask the senior citizen to check their code.")
+        patient_id = code_rows[0]["patient_id"]
+        patient = self.get_profile(patient_id)
+        role_val = "family" if member.role == "family" else "caregiver"
+        try:
+            existing = self._request(
+                "GET",
+                "family_links",
+                params={"patient_id": f"eq.{patient_id}", "member_user_id": f"eq.{member.id}"},
+            )
+            if existing:
+                r = existing[0]
+                return FamilyLinkMember(
+                    id=r["id"],
+                    patient_id=r["patient_id"],
+                    patient_name=patient.name if patient else patient_id,
+                    member_user_id=r["member_user_id"],
+                    member_name=r["member_name"],
+                    member_role=r["member_role"],
+                    member_phone=r.get("member_phone") or "",
+                    created_at=str(r["created_at"]),
+                )
+            body = {
+                "id": f"link-{uuid.uuid4().hex[:8]}",
+                "patient_id": patient_id,
+                "member_user_id": member.id,
+                "member_name": member.name,
+                "member_role": role_val,
+                "member_phone": member.phone or "",
+            }
+            created = self._request("POST", "family_links", json_body=body)[0]
+            self.pending_migrations.discard("family_links")
+            return FamilyLinkMember(
+                id=created["id"],
+                patient_id=created["patient_id"],
+                patient_name=patient.name if patient else patient_id,
+                member_user_id=created["member_user_id"],
+                member_name=created["member_name"],
+                member_role=created["member_role"],
+                member_phone=created.get("member_phone") or "",
+                created_at=str(created["created_at"]),
+            )
+        except httpx.HTTPStatusError as exc:
+            if self._is_missing_table_error(exc):
+                self.pending_migrations.add("family_links")
+                return self._get_fallback_mem().connect_with_family_code(norm, member)
+            raise
+
+    def list_linked_seniors(self, member_user_id: str) -> list[FamilyLinkMember]:
+        if "family_links" in self.pending_migrations:
+            return self._get_fallback_mem().list_linked_seniors(member_user_id)
+        try:
+            rows = self._request("GET", "family_links", params={"member_user_id": f"eq.{member_user_id}"})
+        except httpx.HTTPStatusError as exc:
+            if self._is_missing_table_error(exc):
+                self.pending_migrations.add("family_links")
+                return self._get_fallback_mem().list_linked_seniors(member_user_id)
+            raise
+        profiles_by_id = {p.id: p.name for p in self.list_profiles()}
+        return [
+            FamilyLinkMember(
+                id=r["id"],
+                patient_id=r["patient_id"],
+                patient_name=profiles_by_id.get(r["patient_id"], r["patient_id"]),
+                member_user_id=r["member_user_id"],
+                member_name=r["member_name"],
+                member_role=r["member_role"],
+                member_phone=r.get("member_phone") or "",
+                created_at=str(r["created_at"]),
+            )
+            for r in rows
+        ]
+
+    def list_linked_members(self, patient_id: str) -> list[FamilyLinkMember]:
+        if "family_links" in self.pending_migrations:
+            return self._get_fallback_mem().list_linked_members(patient_id)
+        try:
+            rows = self._request("GET", "family_links", params={"patient_id": f"eq.{patient_id}"})
+        except httpx.HTTPStatusError as exc:
+            if self._is_missing_table_error(exc):
+                self.pending_migrations.add("family_links")
+                return self._get_fallback_mem().list_linked_members(patient_id)
+            raise
+        patient = self.get_profile(patient_id)
+        pname = patient.name if patient else patient_id
+        return [
+            FamilyLinkMember(
+                id=r["id"],
+                patient_id=r["patient_id"],
+                patient_name=pname,
+                member_user_id=r["member_user_id"],
+                member_name=r["member_name"],
+                member_role=r["member_role"],
+                member_phone=r.get("member_phone") or "",
+                created_at=str(r["created_at"]),
+            )
+            for r in rows
+        ]

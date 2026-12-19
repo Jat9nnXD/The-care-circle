@@ -354,3 +354,19 @@ export function triggerEmergencySos(patientId = "older_adult", reason = "1-Tap E
     { method: "POST" }
   );
 }
+
+/* ---------- Family Pairing Codes (Senior <-> Family/Caregiver) ---------- */
+export function fetchFamilyLinks() {
+  return requestJson("/api/family-link/members");
+}
+
+export function regenerateFamilyCode() {
+  return requestJson("/api/family-link/code/regenerate", { method: "POST" });
+}
+
+export function connectWithFamilyCode(code) {
+  return requestJson("/api/family-link/connect", {
+    method: "POST",
+    body: JSON.stringify({ code }),
+  });
+}
