@@ -78,6 +78,7 @@ app = FastAPI(
     version="1.0.0",
     docs_url=None if config.IS_PRODUCTION else "/docs",
     redoc_url=None if config.IS_PRODUCTION else "/redoc",
+    openapi_url=None if config.IS_PRODUCTION else "/openapi.json",
 )
 
 app.add_middleware(
