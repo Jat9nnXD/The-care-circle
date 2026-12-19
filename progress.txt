@@ -7,6 +7,7 @@
 - Database is Supabase Postgres (`zjnxmvnrdyyjooonfdqv`, `eu-central-1`). Enable RLS on every table in `public` and revoke `anon`/`authenticated`; backend uses `SUPABASE_SERVICE_ROLE_KEY` via PostgREST (`httpx`) in `backend/app/supabase_store.py`.
 - `backend/.env` is not created yet locally, so backend falls back cleanly to in-memory `CareCircleStore` (`backend/app/store.py`). Both stores must implement identical method signatures.
 - Never claim real Ola/Uber booking or real pharmacy orders — label simulated partner integrations honestly as Test / Demo.
+- `notifications.request_id` is a foreign key to `care_requests(id)` in Supabase, so pharmacy order notifications must pass `request_id=None`.
 ---
 
 ## 2026-12-19 - US-001
@@ -20,4 +21,16 @@
   - `idx_pharmacy_orders_created_at` follows the repo convention of descending order (`created_at desc`).
   - `Pharmacy.created_at` is typed `Optional[str] = None` so both in-memory and Supabase rows validate cleanly.
   - `PharmacyOrderCreate.medicines` strips each item and drops blank strings before checking non-emptiness, raising `ValueError` if none remain.
+---
+
+## 2026-12-19 - US-002
+- Added shared `PHARMACY_ORDER_TRANSITIONS` dict in `backend/app/models.py` (`sent` -> `confirmed` -> `preparing` -> `ready` -> `delivered`, with `cancelled` allowed before terminal states; `delivered` and `cancelled` are terminal).
+- Seeded the exact 3 Supabase test pharmacies (`pharm-apollo`, `pharm-medplus`, `pharm-carefirst`) and `self.pharmacy_orders = []` in `CareCircleStore.reset_seed_data()`.
+- Implemented `list_pharmacies`, `get_pharmacy`, `list_pharmacy_orders`, `get_pharmacy_order`, `create_pharmacy_order`, and `update_pharmacy_order_status` identically in both `backend/app/store.py` (`CareCircleStore`) and `backend/app/supabase_store.py` (`SupabaseStore`).
+- Added FastAPI endpoints in `backend/app/main.py`: `GET /api/pharmacies`, `GET /api/pharmacy-orders` (optional `status`/`patient_id` filters), `POST /api/pharmacy-orders` (`201`, enforces `confirmed_by_user`, valid `patient_id`/`pharmacy_id`), and `PATCH /api/pharmacy-orders/{order_id}/status` (`404` missing order, `400` invalid transition).
+- Files changed: `backend/app/models.py`, `backend/app/store.py`, `backend/app/supabase_store.py`, `backend/app/main.py`, `prd.json`, `progress.txt`.
+- Verification: `.\venv\Scripts\python.exe -W error -m compileall -q app` passed; `TestClient` verified all 3 pharmacies, empty orders list, `400`/`404`/`422` guards, `201` happy path (`is_test_order=True`, `older_adult` & `family` notifications), invalid jump `sent` -> `delivered` (`400`), step-by-step lifecycle `sent` -> `confirmed` -> `preparing` -> `ready` -> `delivered` (`200`), terminal guards (`delivered` -> `cancelled`, `cancelled` -> `confirmed`), `404` unknown order, `reset-demo-data`, and stubbed `SupabaseStore` parity.
+- **Learnings for future iterations:**
+  - Exact pharmacy names, phone numbers, areas, hours, distances, and `available_medicines` were queried directly from `public.pharmacies` so in-memory fallback data matches Supabase verbatim.
+  - Pharmacy notifications must set `request_id=None` to respect the `care_requests(id)` FK constraint in Supabase.
 ---

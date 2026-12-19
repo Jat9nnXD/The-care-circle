@@ -12,6 +12,7 @@ from typing import Any
 import httpx
 
 from .models import (
+    PHARMACY_ORDER_TRANSITIONS,
     AuthorisedPerson,
     AuthorisedPersonCreate,
     CareRequest,
@@ -20,6 +21,10 @@ from .models import (
     CheckInCreate,
     MedicalHistory,
     NotificationItem,
+    Pharmacy,
+    PharmacyOrder,
+    PharmacyOrderCreate,
+    PharmacyOrderStatus,
     Profile,
     UserRole,
 )
@@ -58,6 +63,38 @@ def _row_to_request(row: dict[str, Any]) -> CareRequest:
         created_epoch=_iso_to_epoch(created_at),
         escalated_to=row.get("escalated_to"),
         status_note=row.get("status_note") or "",
+    )
+
+
+def _row_to_pharmacy(row: dict[str, Any]) -> Pharmacy:
+    return Pharmacy(
+        id=row["id"],
+        name=row["name"],
+        area=row["area"],
+        phone=row["phone"],
+        distance_label=row["distance_label"],
+        hours_label=row["hours_label"],
+        supports_delivery=bool(row.get("supports_delivery", True)),
+        is_test_partner=bool(row.get("is_test_partner", True)),
+        available_medicines=list(row.get("available_medicines") or []),
+        created_at=str(row["created_at"]) if row.get("created_at") is not None else None,
+    )
+
+
+def _row_to_pharmacy_order(row: dict[str, Any]) -> PharmacyOrder:
+    return PharmacyOrder(
+        id=row["id"],
+        patient_id=row["patient_id"],
+        pharmacy_id=row["pharmacy_id"],
+        pharmacy_name=row["pharmacy_name"],
+        medicines=list(row.get("medicines") or []),
+        fulfillment=row["fulfillment"],
+        status=row["status"],
+        notes=row.get("notes") or "",
+        is_test_order=bool(row.get("is_test_order", True)),
+        status_note=row.get("status_note") or "",
+        created_at=str(row["created_at"]),
+        updated_at=str(row["updated_at"]),
     )
 
 
@@ -459,3 +496,142 @@ class SupabaseStore:
 
     def reset_seed_data(self) -> None:
         raise NotImplementedError("Reset demo data is disabled when connected to Supabase.")
+
+    # ---------- Test Pharmacies & Orders ----------
+    def list_pharmacies(self) -> list[Pharmacy]:
+        rows = self._request("GET", "pharmacies", params={"order": "id.asc"})
+        return [_row_to_pharmacy(r) for r in rows]
+
+    def get_pharmacy(self, pharmacy_id: str) -> Pharmacy | None:
+        rows = self._request("GET", "pharmacies", params={"id": f"eq.{pharmacy_id}"})
+        if not rows:
+            return None
+        return _row_to_pharmacy(rows[0])
+
+    def list_pharmacy_orders(
+        self,
+        status: str | None = None,
+        patient_id: str | None = None,
+    ) -> list[PharmacyOrder]:
+        params: dict[str, str] = {"order": "created_at.desc"}
+        if status:
+            params["status"] = f"eq.{status.strip().lower()}"
+        if patient_id:
+            params["patient_id"] = f"eq.{patient_id.strip()}"
+        rows = self._request("GET", "pharmacy_orders", params=params)
+        return [_row_to_pharmacy_order(r) for r in rows]
+
+    def get_pharmacy_order(self, order_id: str) -> PharmacyOrder | None:
+        rows = self._request("GET", "pharmacy_orders", params={"id": f"eq.{order_id}"})
+        if not rows:
+            return None
+        return _row_to_pharmacy_order(rows[0])
+
+    def create_pharmacy_order(
+        self,
+        payload: PharmacyOrderCreate,
+        pharmacy: Pharmacy,
+    ) -> PharmacyOrder:
+        now_iso = utc_now_iso()
+        fulfillment_label = (
+            "home delivery" if payload.fulfillment == "delivery" else "caregiver pickup"
+        )
+        status_note = (
+            f"Test order sent to {pharmacy.name} for {fulfillment_label}. "
+            "Demo only — no real medicines ordered."
+        )
+        row = {
+            "id": f"pord-{uuid.uuid4().hex[:8]}",
+            "patient_id": payload.patient_id,
+            "pharmacy_id": pharmacy.id,
+            "pharmacy_name": pharmacy.name,
+            "medicines": payload.medicines,
+            "fulfillment": payload.fulfillment,
+            "status": "sent",
+            "notes": payload.notes.strip(),
+            "is_test_order": True,
+            "status_note": status_note,
+            "created_at": now_iso,
+            "updated_at": now_iso,
+        }
+        created = self._request("POST", "pharmacy_orders", json_body=row)[0]
+        order = _row_to_pharmacy_order(created)
+
+        medicines_summary = ", ".join(payload.medicines)
+        self.add_notification(
+            target_role="older_adult",
+            request_id=None,
+            severity="info",
+            title="Test pharmacy order sent",
+            message=(
+                f"Test order for {medicines_summary} sent to {pharmacy.name} "
+                f"({fulfillment_label}). Demo only — no real medicines ordered."
+            ),
+        )
+        self.add_notification(
+            target_role="family",
+            request_id=None,
+            severity="info",
+            title="New test pharmacy order",
+            message=(
+                f"Test order ({fulfillment_label}) sent to {pharmacy.name}: "
+                f"{medicines_summary}. Demo only — no real medicines ordered."
+            ),
+        )
+        return order
+
+    def update_pharmacy_order_status(
+        self,
+        order_id: str,
+        new_status: PharmacyOrderStatus,
+        note: str | None = None,
+    ) -> PharmacyOrder | None:
+        order = self.get_pharmacy_order(order_id)
+        if not order:
+            return None
+        allowed = PHARMACY_ORDER_TRANSITIONS.get(order.status, set())
+        if new_status not in allowed:
+            raise ValueError(
+                f"Invalid status transition from '{order.status}' to '{new_status}'."
+            )
+
+        cleaned_note = note.strip() if note else ""
+        status_note = cleaned_note or (
+            f"Test order status updated to '{new_status}' at {order.pharmacy_name}. "
+            "Demo only — no real medicines ordered."
+        )
+        patch = {
+            "status": new_status,
+            "status_note": status_note,
+            "updated_at": utc_now_iso(),
+        }
+        rows = self._request(
+            "PATCH",
+            "pharmacy_orders",
+            params={"id": f"eq.{order_id}"},
+            json_body=patch,
+        )
+        updated = _row_to_pharmacy_order(rows[0])
+
+        severity = (
+            "success"
+            if new_status in ("ready", "delivered")
+            else "warning"
+            if new_status == "cancelled"
+            else "info"
+        )
+        self.add_notification(
+            target_role="older_adult",
+            request_id=None,
+            severity=severity,
+            title=f"Test pharmacy order {new_status}",
+            message=f"{updated.pharmacy_name}: {status_note}",
+        )
+        self.add_notification(
+            target_role="family",
+            request_id=None,
+            severity=severity,
+            title=f"Test pharmacy order {new_status}",
+            message=f"{updated.pharmacy_name}: {status_note}",
+        )
+        return updated

@@ -32,8 +32,8 @@
         "Tests pass (TestClient checks covering happy path + 400/404 guards)"
       ],
       "priority": 2,
-      "passes": false,
-      "notes": ""
+      "passes": true,
+      "notes": "Shared PHARMACY_ORDER_TRANSITIONS added in backend/app/models.py; 6 pharmacy repository methods implemented in CareCircleStore and SupabaseStore; 4 FastAPI routes added with confirmation, lookup, and transition validation; compileall, TestClient, and stubbed SupabaseStore checks passed."
     },
     {
       "id": "US-003",

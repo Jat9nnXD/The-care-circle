@@ -11,6 +11,7 @@ import uuid
 
 from . import config
 from .models import (
+    PHARMACY_ORDER_TRANSITIONS,
     AuthorisedPerson,
     AuthorisedPersonCreate,
     CareRequest,
@@ -19,6 +20,10 @@ from .models import (
     CheckInCreate,
     MedicalHistory,
     NotificationItem,
+    Pharmacy,
+    PharmacyOrder,
+    PharmacyOrderCreate,
+    PharmacyOrderStatus,
     Profile,
     UserRole,
 )
@@ -231,6 +236,64 @@ class CareCircleStore:
             )
         ]
 
+        self.pharmacies: list[Pharmacy] = [
+            Pharmacy(
+                id="pharm-apollo",
+                name="Apollo Pharmacy — Linking Road (Test Partner)",
+                area="Linking Road, Bandra West",
+                phone="+91 22 2600 1001",
+                distance_label="0.8 km away",
+                hours_label="8:00 AM – 10:30 PM",
+                supports_delivery=True,
+                is_test_partner=True,
+                available_medicines=[
+                    "Telmisartan 40 mg",
+                    "Metformin 500 mg",
+                    "Calcium + Vitamin D3",
+                    "Amlodipine 5 mg",
+                    "Pantoprazole 40 mg",
+                ],
+                created_at=now_iso,
+            ),
+            Pharmacy(
+                id="pharm-medplus",
+                name="MedPlus Wellness — Bandra West (Test Partner)",
+                area="Pali Hill Road, Bandra West",
+                phone="+91 22 2642 2002",
+                distance_label="1.3 km away",
+                hours_label="Open 24 hours",
+                supports_delivery=True,
+                is_test_partner=True,
+                available_medicines=[
+                    "Telmisartan 40 mg",
+                    "Metformin 500 mg",
+                    "Calcium + Vitamin D3",
+                    "Glimepiride 1 mg",
+                    "ORS Electrolyte Pack",
+                ],
+                created_at=now_iso,
+            ),
+            Pharmacy(
+                id="pharm-carefirst",
+                name="CareFirst Chemist — Dadar (Test Partner)",
+                area="Shivaji Park, Dadar West",
+                phone="+91 22 2445 3003",
+                distance_label="3.1 km away",
+                hours_label="9:00 AM – 9:30 PM",
+                supports_delivery=True,
+                is_test_partner=True,
+                available_medicines=[
+                    "Telmisartan 40 mg",
+                    "Metformin 500 mg",
+                    "Calcium + Vitamin D3",
+                    "Paracetamol 500 mg",
+                    "Glucose Biscuits & Strips",
+                ],
+                created_at=now_iso,
+            ),
+        ]
+        self.pharmacy_orders: list[PharmacyOrder] = []
+
     # ---------- Profiles ----------
     def list_profiles(self) -> list[Profile]:
         return list(self.profiles.values())
@@ -424,6 +487,129 @@ class CareCircleStore:
                 item.read = True
                 return item
         return None
+
+    # ---------- Test Pharmacies & Orders ----------
+    def list_pharmacies(self) -> list[Pharmacy]:
+        return list(self.pharmacies)
+
+    def get_pharmacy(self, pharmacy_id: str) -> Pharmacy | None:
+        return next((p for p in self.pharmacies if p.id == pharmacy_id), None)
+
+    def list_pharmacy_orders(
+        self,
+        status: str | None = None,
+        patient_id: str | None = None,
+    ) -> list[PharmacyOrder]:
+        items = list(self.pharmacy_orders)
+        if status:
+            target = status.strip().lower()
+            items = [o for o in items if o.status.lower() == target]
+        if patient_id:
+            target_patient = patient_id.strip()
+            items = [o for o in items if o.patient_id == target_patient]
+        return items
+
+    def get_pharmacy_order(self, order_id: str) -> PharmacyOrder | None:
+        return next((o for o in self.pharmacy_orders if o.id == order_id), None)
+
+    def create_pharmacy_order(
+        self,
+        payload: PharmacyOrderCreate,
+        pharmacy: Pharmacy,
+    ) -> PharmacyOrder:
+        now_iso = utc_now_iso()
+        fulfillment_label = (
+            "home delivery" if payload.fulfillment == "delivery" else "caregiver pickup"
+        )
+        status_note = (
+            f"Test order sent to {pharmacy.name} for {fulfillment_label}. "
+            "Demo only — no real medicines ordered."
+        )
+        order = PharmacyOrder(
+            id=f"pord-{uuid.uuid4().hex[:8]}",
+            patient_id=payload.patient_id,
+            pharmacy_id=pharmacy.id,
+            pharmacy_name=pharmacy.name,
+            medicines=payload.medicines,
+            fulfillment=payload.fulfillment,
+            status="sent",
+            notes=payload.notes.strip(),
+            is_test_order=True,
+            status_note=status_note,
+            created_at=now_iso,
+            updated_at=now_iso,
+        )
+        self.pharmacy_orders.insert(0, order)
+
+        medicines_summary = ", ".join(payload.medicines)
+        self.add_notification(
+            target_role="older_adult",
+            request_id=None,
+            severity="info",
+            title="Test pharmacy order sent",
+            message=(
+                f"Test order for {medicines_summary} sent to {pharmacy.name} "
+                f"({fulfillment_label}). Demo only — no real medicines ordered."
+            ),
+        )
+        self.add_notification(
+            target_role="family",
+            request_id=None,
+            severity="info",
+            title="New test pharmacy order",
+            message=(
+                f"Test order ({fulfillment_label}) sent to {pharmacy.name}: "
+                f"{medicines_summary}. Demo only — no real medicines ordered."
+            ),
+        )
+        return order
+
+    def update_pharmacy_order_status(
+        self,
+        order_id: str,
+        new_status: PharmacyOrderStatus,
+        note: str | None = None,
+    ) -> PharmacyOrder | None:
+        order = self.get_pharmacy_order(order_id)
+        if not order:
+            return None
+        allowed = PHARMACY_ORDER_TRANSITIONS.get(order.status, set())
+        if new_status not in allowed:
+            raise ValueError(
+                f"Invalid status transition from '{order.status}' to '{new_status}'."
+            )
+
+        cleaned_note = note.strip() if note else ""
+        status_note = cleaned_note or (
+            f"Test order status updated to '{new_status}' at {order.pharmacy_name}. "
+            "Demo only — no real medicines ordered."
+        )
+        order.status = new_status
+        order.status_note = status_note
+        order.updated_at = utc_now_iso()
+
+        severity = (
+            "success"
+            if new_status in ("ready", "delivered")
+            else "warning"
+            if new_status == "cancelled"
+            else "info"
+        )
+        self.add_notification(
+            target_role="older_adult",
+            request_id=None,
+            severity=severity,
+            title=f"Test pharmacy order {new_status}",
+            message=f"{order.pharmacy_name}: {status_note}",
+        )
+        self.add_notification(
+            target_role="family",
+            request_id=None,
+            severity=severity,
+            title=f"Test pharmacy order {new_status}",
+            message=f"{order.pharmacy_name}: {status_note}",
+        )
+        return order
 
 
 if config.SUPABASE_ENABLED:

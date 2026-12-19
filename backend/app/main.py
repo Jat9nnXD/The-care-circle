@@ -30,6 +30,10 @@ from .models import (
     EscalateInput,
     MedicalHistory,
     NotificationItem,
+    Pharmacy,
+    PharmacyOrder,
+    PharmacyOrderCreate,
+    PharmacyOrderStatusUpdate,
     Profile,
     UpdateStatusInput,
     UserRole,
@@ -408,6 +412,69 @@ def mark_notification_read(notification_id: str) -> NotificationItem:
     if not item:
         raise HTTPException(status_code=404, detail="Notification not found.")
     return item
+
+
+# -------------------- Test Pharmacies & Orders --------------------
+@app.get("/api/pharmacies", response_model=list[Pharmacy], tags=["Pharmacies"])
+def list_pharmacies() -> list[Pharmacy]:
+    """Return clearly labeled test partner pharmacies for demo orders."""
+    return store.list_pharmacies()
+
+
+@app.get(
+    "/api/pharmacy-orders",
+    response_model=list[PharmacyOrder],
+    tags=["Pharmacies"],
+)
+def list_pharmacy_orders(
+    status: str | None = Query(default=None, description="Filter by order status"),
+    patient_id: str | None = Query(default=None, description="Filter by patient ID"),
+) -> list[PharmacyOrder]:
+    return store.list_pharmacy_orders(status=status, patient_id=patient_id)
+
+
+@app.post(
+    "/api/pharmacy-orders",
+    response_model=PharmacyOrder,
+    status_code=201,
+    tags=["Pharmacies"],
+)
+def create_pharmacy_order(payload: PharmacyOrderCreate) -> PharmacyOrder:
+    """Create a simulated test pharmacy order after explicit user confirmation."""
+    if not payload.confirmed_by_user:
+        raise HTTPException(
+            status_code=400,
+            detail="Please confirm the pharmacy order details first (set confirmed_by_user=true).",
+        )
+    if not store.has_profile(payload.patient_id):
+        raise HTTPException(status_code=404, detail="Patient profile not found.")
+    pharmacy = store.get_pharmacy(payload.pharmacy_id)
+    if not pharmacy:
+        raise HTTPException(status_code=404, detail="Selected test pharmacy not found.")
+    return store.create_pharmacy_order(payload, pharmacy)
+
+
+@app.patch(
+    "/api/pharmacy-orders/{order_id}/status",
+    response_model=PharmacyOrder,
+    tags=["Pharmacies"],
+)
+def update_pharmacy_order_status(
+    order_id: str,
+    payload: PharmacyOrderStatusUpdate,
+) -> PharmacyOrder:
+    """Advance or cancel a test pharmacy order following valid status transitions."""
+    try:
+        updated = store.update_pharmacy_order_status(
+            order_id,
+            payload.status,
+            note=payload.note,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    if not updated:
+        raise HTTPException(status_code=404, detail="Pharmacy order not found.")
+    return updated
 
 
 # -------------------- Audit Helper --------------------

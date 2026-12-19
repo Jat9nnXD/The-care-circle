@@ -13,6 +13,15 @@ PharmacyOrderStatus = Literal[
     "sent", "confirmed", "preparing", "ready", "delivered", "cancelled"
 ]
 
+PHARMACY_ORDER_TRANSITIONS: dict[PharmacyOrderStatus, set[PharmacyOrderStatus]] = {
+    "sent": {"confirmed", "cancelled"},
+    "confirmed": {"preparing", "cancelled"},
+    "preparing": {"ready", "cancelled"},
+    "ready": {"delivered", "cancelled"},
+    "delivered": set(),
+    "cancelled": set(),
+}
+
 
 def _clean_text(value: str) -> str:
     cleaned = value.strip()
