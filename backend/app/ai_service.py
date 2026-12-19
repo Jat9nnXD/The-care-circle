@@ -357,31 +357,37 @@ def _build_patient_context(
 
 def _trigger_caregiver_escalation(
     data_store: Any,
+    patient_id: str,
     patient_name: str,
     user_message: str,
     lang: str,
 ) -> str:
+    from .automation import create_and_assign_care_task
+
     msg = (
         f"{patient_name} reported a concerning symptom in AI Care Assistant: \"{user_message[:180]}\". "
         "Please check on them immediately."
     )
-    data_store.add_notification(
-        target_role="caregiver",
-        request_id=None,
-        severity="urgent",
-        title="Urgent symptom alert from Care Circle AI",
-        message=msg,
+    req = create_and_assign_care_task(
+        data_store=data_store,
+        patient_id=patient_id,
+        category="Emergency",
+        title=f"Urgent symptom check: {patient_name}",
+        details=msg,
+        destination="Home",
+        preferred_time="Immediately",
+        urgency="Urgent",
     )
     data_store.add_notification(
         target_role="family",
-        request_id=None,
+        request_id=req.id,
         severity="urgent",
         title="Urgent symptom alert from Care Circle AI",
-        message=msg,
+        message=f"[Simulated Alert] {msg} Assigned to {req.assigned_to}.",
     )
     if lang == "hi-IN":
-        return "आपके देखभालकर्ता (Caregiver) और परिवार को तुरंत अलर्ट भेज दिया गया है।"
-    return "An urgent alert has been sent to your caregiver and family."
+        return f"आपके देखभालकर्ता ({req.assigned_to}) और परिवार को तुरंत अलर्ट भेज दिया गया है।"
+    return f"An urgent alert has been sent to {req.assigned_to} and your family."
 
 
 def _fallback_assistant_chat(
@@ -571,6 +577,7 @@ async def chat_with_assistant(
         escalated = True
         escalation_msg = _trigger_caregiver_escalation(
             data_store,
+            payload.patient_id,
             medical.patient_name if medical else "Asha Mehta",
             payload.message,
             lang,

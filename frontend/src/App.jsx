@@ -9,6 +9,7 @@ import SearchView from "./components/SearchView";
 import AppointmentsView from "./components/AppointmentsView";
 import TalkToCareCircleView from "./components/TalkToCareCircleView";
 import {
+  IconAlert,
   IconBell,
   IconCalendar,
   IconHome,
@@ -46,9 +47,11 @@ import {
   logoutUser,
   markAllNotificationsRead,
   markNotificationRead,
+  runAutomationChecks,
   runEscalationCheck,
   sendAssistantChat,
   setAuthToken,
+  triggerEmergencySos,
   updateAppointment,
   updateCareRequestStatus,
   updatePharmacyOrderStatus,
@@ -174,7 +177,10 @@ export default function App() {
   );
   const [updatingOrderId, setUpdatingOrderId] = useState(null);
   const [pharmacyOrderErrors, setPharmacyOrderErrors] = useState({});
+  const [sosBusy, setSosBusy] = useState(false);
+  const [sosStatus, setSosStatus] = useState("");
   const syncInFlightRef = useRef(null);
+  const lastAutoCheckRef = useRef(0);
 
   const syncAll = useCallback(async ({ quiet = false } = {}) => {
     if (syncInFlightRef.current) {
@@ -262,19 +268,33 @@ export default function App() {
 
   useEffect(() => {
     if (!user) return undefined;
+
+    async function runAutoAndSync() {
+      const now = Date.now();
+      if (now - lastAutoCheckRef.current >= 25000) {
+        lastAutoCheckRef.current = now;
+        try {
+          await runAutomationChecks(activePatientId);
+        } catch {
+          // Non-fatal: syncAll handles offline status cleanly
+        }
+      }
+      await syncAll({ quiet: true });
+    }
+
     const initialTimer = setTimeout(() => {
-      syncAll({ quiet: true });
+      runAutoAndSync();
     }, 0);
 
     const interval = setInterval(() => {
       if (!document.hidden) {
-        syncAll({ quiet: true });
+        runAutoAndSync();
       }
     }, 8000);
 
     function handleVisibilityChange() {
       if (!document.hidden) {
-        syncAll({ quiet: true });
+        runAutoAndSync();
       }
     }
 
@@ -284,7 +304,7 @@ export default function App() {
       clearInterval(interval);
       document.removeEventListener("visibilitychange", handleVisibilityChange);
     };
-  }, [syncAll, user]);
+  }, [syncAll, user, activePatientId]);
 
   function handleLogin(sessionOrProfile) {
     const loggedInUser = sessionOrProfile?.user || sessionOrProfile;
@@ -671,6 +691,27 @@ export default function App() {
     }
   }
 
+  async function handleTriggerSos() {
+    setSosBusy(true);
+    setSosStatus("");
+    try {
+      const req = await triggerEmergencySos(
+        activePatientId,
+        `1-Tap Emergency SOS triggered by ${user?.name || "Senior Citizen"}.`
+      );
+      setSosStatus(
+        req.status === "escalated"
+          ? `SOS escalated directly to ${req.escalated_to} (Simulated Demo Alert). Call 112 / 108 in a medical emergency.`
+          : `SOS alert sent to ${req.assigned_to} (Simulated Demo Alert). If declined or unanswered, AI escalates to family.`
+      );
+      await syncAll({ quiet: true });
+    } catch (err) {
+      setSosStatus(err?.message || "Could not send SOS alert. Please call 112 or family directly.");
+    } finally {
+      setSosBusy(false);
+    }
+  }
+
   if (!user) {
     return <LoginPage onLogin={handleLogin} />;
   }
@@ -773,6 +814,60 @@ export default function App() {
       lastSyncedAt={lastSyncedAt}
       onRefresh={() => syncAll({ quiet: false })}
     >
+      {/* Autonomous AI Coordination & 1-Tap SOS Strip */}
+      {activeTab === "home" && (
+        <div
+          className="panel"
+          style={{
+            marginBottom: 14,
+            display: "flex",
+            flexWrap: "wrap",
+            alignItems: "center",
+            justifyContent: "space-between",
+            gap: 12,
+            borderColor: escalatedCount > 0 ? "var(--alert)" : "var(--border)",
+          }}
+          role="region"
+          aria-label="Autonomous AI coordination status"
+        >
+          <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+            <IconAlert size={18} />
+            <div>
+              <p className="row-title" style={{ margin: 0 }}>
+                AI Coordinator Active · {activeCaregiverCount} awaiting response · {escalatedCount} escalated to family
+              </p>
+              <p className="field-note" style={{ margin: 0 }}>
+                Auto-detects missed doses &amp; appointments · Auto-escalates if caregiver declines or times out (Simulated Demo Alerts).
+              </p>
+            </div>
+          </div>
+          {user.role === "older_adult" && (
+            <button
+              type="button"
+              className="btn btn-compact"
+              style={{
+                background: "var(--alert)",
+                color: "#ffffff",
+                minHeight: 44,
+                fontWeight: 650,
+              }}
+              disabled={sosBusy}
+              onClick={handleTriggerSos}
+            >
+              <IconAlert size={16} />
+              <span>{sosBusy ? "Alerting..." : "1-Tap Emergency SOS"}</span>
+            </button>
+          )}
+        </div>
+      )}
+
+      {activeTab === "home" && sosStatus && (
+        <div className="notice notice-danger" role="alert" style={{ marginBottom: 14 }}>
+          <IconAlert size={16} />
+          <span>{sosStatus}</span>
+        </div>
+      )}
+
       {/* In-app Medication & Appointment Reminder Banner */}
       {activeTab === "home" && (pendingMedCount > 0 || upcomingApptCount > 0) && (
         <div

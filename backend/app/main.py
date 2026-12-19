@@ -18,6 +18,7 @@ from fastapi.responses import JSONResponse
 
 from . import config, olostep_service
 from .ai_service import analyze_request, chat_with_assistant
+from .automation import create_and_assign_care_task, run_autonomous_coordination
 from .escalation import escalate_single_request, run_auto_escalation_check
 from .models import (
     AnalyzeRequestInput,
@@ -493,10 +494,18 @@ def update_request_status(
     elif payload.action == "reject":
         if task.status == "completed":
             raise HTTPException(status_code=400, detail="Completed requests cannot be rejected.")
+        reason = f" Reason: {payload.note.strip()}" if payload.note else ""
+        if task.urgency == "Urgent":
+            task.assigned_person_id = None
+            task.assigned_to = "Not assigned yet"
+            return escalate_single_request(
+                store,
+                task,
+                f"{payload.actor_name} declined ({task.urgency}).{reason} Auto-escalated to authorised family contact.",
+            )
         task.status = "pending"
         task.assigned_person_id = None
         task.assigned_to = "Not assigned yet"
-        reason = f" Reason: {payload.note.strip()}" if payload.note else ""
         task.status_note = f"{payload.actor_name} could not accept.{reason} Returned for reassignment."
         store.add_notification(
             target_role="family",
@@ -906,6 +915,44 @@ async def assistant_chat(
     if not store.has_profile(payload.patient_id):
         raise HTTPException(status_code=404, detail="Patient profile not found.")
     return await chat_with_assistant(payload, store)
+
+
+# -------------------- Autonomous AI Coordination & SOS --------------------
+@app.post("/api/automation/run-checks", tags=["Automation"])
+def run_automation_checks(
+    patient_id: str = Query(default="older_adult"),
+    timeout_minutes: int | None = Query(default=None, ge=0, le=1440),
+    current_user: Profile = Depends(require_auth),
+) -> dict[str, object]:
+    """Automatically detect missed medicines/appointments, assign caregiver, and escalate timeouts."""
+    _ensure_patient_access(current_user, patient_id)
+    return run_autonomous_coordination(
+        store,
+        patient_id=patient_id,
+        timeout_minutes=timeout_minutes,
+    )
+
+
+@app.post("/api/emergency/sos", response_model=CareRequest, status_code=201, tags=["Automation"])
+def trigger_emergency_sos(
+    patient_id: str = Query(default="older_adult"),
+    reason: str = Query(default="1-Tap Emergency SOS pressed by senior citizen.", max_length=240),
+    current_user: Profile = Depends(require_auth),
+) -> CareRequest:
+    """Trigger immediate SOS coordination: auto-assign caregiver or escalate to family/trusted contact."""
+    _ensure_patient_access(current_user, patient_id)
+    if not store.has_profile(patient_id):
+        raise HTTPException(status_code=404, detail="Patient profile not found.")
+    return create_and_assign_care_task(
+        data_store=store,
+        patient_id=patient_id,
+        category="Emergency",
+        title="Emergency SOS Alert",
+        details=reason,
+        destination="Home",
+        preferred_time="Immediately",
+        urgency="Urgent",
+    )
 
 
 # -------------------- Olostep Web Data API (Server-Side, Auth Required) --------------------

@@ -288,3 +288,17 @@ export function sendAssistantChat(payload) {
     body: JSON.stringify(payload),
   });
 }
+
+/* ---------- Autonomous AI Coordination & SOS ---------- */
+export function runAutomationChecks(patientId = "older_adult") {
+  return requestJson(`/api/automation/run-checks?patient_id=${encodeURIComponent(patientId)}`, {
+    method: "POST",
+  });
+}
+
+export function triggerEmergencySos(patientId = "older_adult", reason = "1-Tap Emergency SOS pressed by senior citizen.") {
+  return requestJson(
+    `/api/emergency/sos?patient_id=${encodeURIComponent(patientId)}&reason=${encodeURIComponent(reason)}`,
+    { method: "POST" }
+  );
+}

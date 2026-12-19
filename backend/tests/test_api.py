@@ -622,6 +622,54 @@ class CareCircleApiTests(unittest.TestCase):
             403,
         )
 
+    def test_autonomous_coordination_and_decline_auto_escalation(self) -> None:
+        # 1. Create a past-due critical medication -> automation run-checks auto-assigns caregiver
+        r_med = self.client.post(
+            "/api/medications",
+            json={
+                "patient_id": "older_adult",
+                "name": "Auto-Detect Med",
+                "dosage": "1 tablet",
+                "frequency": "Once daily",
+                "schedule_time": "00:01",
+                "schedule_label": "Morning",
+                "is_critical": True,
+            },
+        )
+        self.assertEqual(r_med.status_code, 201)
+
+        r_auto = self.client.post("/api/automation/run-checks?patient_id=older_adult")
+        self.assertEqual(r_auto.status_code, 200)
+        auto_body = r_auto.json()
+        self.assertGreaterEqual(auto_body["missed_medications_detected"], 1)
+        self.assertGreaterEqual(len(auto_body["auto_assigned_tasks"]), 1)
+
+        task_id = auto_body["auto_assigned_tasks"][0]
+        r_task = self.client.get(f"/api/requests/{task_id}")
+        self.assertEqual(r_task.status_code, 200)
+        self.assertEqual(r_task.json()["status"], "assigned")
+        self.assertEqual(r_task.json()["assigned_to"], "Priya Sharma")
+
+        # 2. Caregiver declines urgent task -> automatically escalates to authorised family/backup contact
+        r_decline = self.client.patch(
+            f"/api/requests/{task_id}/status",
+            json={
+                "action": "reject",
+                "actor_name": "Priya Sharma",
+                "actor_role": "caregiver",
+                "note": "Unavailable right now",
+            },
+        )
+        self.assertEqual(r_decline.status_code, 200)
+        self.assertEqual(r_decline.json()["status"], "escalated")
+        self.assertTrue(r_decline.json()["escalated_to"])
+
+        # 3. 1-Tap SOS creates an Urgent task auto-assigned to caregiver
+        r_sos = self.oa_client.post("/api/emergency/sos?patient_id=older_adult")
+        self.assertEqual(r_sos.status_code, 201)
+        self.assertEqual(r_sos.json()["urgency"], "Urgent")
+        self.assertEqual(r_sos.json()["status"], "assigned")
+
 
 if __name__ == "__main__":
     unittest.main()
