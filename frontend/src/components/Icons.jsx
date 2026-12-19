@@ -374,3 +374,47 @@ export function IconCalendar({ size = 16 }) {
     </IconBase>
   );
 }
+
+export function IconUser({ size = 18 }) {
+  return (
+    <IconBase size={size}>
+      <circle cx="12" cy="8" r="4" />
+      <path d="M4.5 20c0-3.8 3.4-6.5 7.5-6.5s7.5 2.7 7.5 6.5" />
+    </IconBase>
+  );
+}
+
+export function IconHeart({ size = 18 }) {
+  return (
+    <IconBase size={size}>
+      <path d="M12 20.5s-7.5-4.7-9.2-9.2C1.6 8 3.6 4.5 7 4.5c2 0 3.7 1.1 5 2.8 1.3-1.7 3-2.8 5-2.8 3.4 0 5.4 3.5 4.2 6.8-1.7 4.5-9.2 9.2-9.2 9.2z" />
+    </IconBase>
+  );
+}
+
+export function IconSparkles({ size = 18 }) {
+  return (
+    <IconBase size={size}>
+      <path d="M12 3l1.6 4.4L18 9l-4.4 1.6L12 15l-1.6-4.4L6 9l4.4-1.6L12 3z" />
+      <path d="M19 15l.9 2.1L22 18l-2.1.9L19 21l-.9-2.1L16 18l2.1-.9L19 15z" />
+    </IconBase>
+  );
+}
+
+export function IconMapPin({ size = 16 }) {
+  return (
+    <IconBase size={size}>
+      <path d="M12 21s-6.5-5.8-6.5-11a6.5 6.5 0 1 1 13 0c0 5.2-6.5 11-6.5 11z" />
+      <circle cx="12" cy="10" r="2.2" />
+    </IconBase>
+  );
+}
+
+export function IconEdit({ size = 16 }) {
+  return (
+    <IconBase size={size}>
+      <path d="M12 20h9" />
+      <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z" />
+    </IconBase>
+  );
+}

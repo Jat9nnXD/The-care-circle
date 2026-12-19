@@ -41,8 +41,8 @@ function formatUpdatedAt(value) {
 }
 
 export default function PharmacyOrderList({
-  orders,
-  pharmacies,
+  orders = [],
+  pharmacies = [],
   updatingOrderId,
   orderErrors,
   onAdvanceOrder,

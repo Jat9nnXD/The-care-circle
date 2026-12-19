@@ -1,10 +1,10 @@
 import { useEffect, useState } from "react";
 import {
+  IconAlert,
   IconCareCross,
   IconLogOut,
   IconRefresh,
   IconWifiOff,
-  IconX,
 } from "./Icons";
 import { formatRelativeTime, formatTimeShort } from "../utils/format";
 
@@ -19,57 +19,52 @@ export default function AppShell({
   user,
   navItems,
   activeTab,
+  titleOverride = "",
   onTabChange,
   onLogout,
+  onOpenEmergency,
   apiOnline,
   refreshing,
   lastSyncedAt = null,
   onRefresh,
   children,
 }) {
-  const [mobileMenuKey, setMobileMenuKey] = useState(null);
   const [, setTick] = useState(0);
-  const currentMenuKey = `${user.id}-${activeTab}`;
-  const showMobileMenu = mobileMenuKey === currentMenuKey;
-
   const currentTab = navItems.find((item) => item.id === activeTab) || navItems[0];
-  const userRoleLabel = user.role_label || user.roleLabel || "";
+  const isSenior = user.role === "older_adult";
+  const modeLabel = isSenior ? "Senior Mode" : "Caregiver Mode";
 
   useEffect(() => {
     if (!lastSyncedAt) return undefined;
-    const timer = setInterval(() => {
-      setTick((value) => value + 1);
-    }, 30000);
+    const timer = setInterval(() => setTick((v) => v + 1), 30000);
     return () => clearInterval(timer);
   }, [lastSyncedAt]);
-
-  useEffect(() => {
-    if (!showMobileMenu) return undefined;
-    function handleKeyDown(event) {
-      if (event.key === "Escape") setMobileMenuKey(null);
-    }
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [showMobileMenu]);
 
   const syncLabel = formatSyncLabel(lastSyncedAt);
   const syncTitle = lastSyncedAt ? `Last synced ${formatTimeShort(lastSyncedAt)}` : "Not synced yet";
 
   return (
-    <div className="workspace-shell">
-      {/* Desktop Sidebar */}
-      <aside className="sidebar" aria-label="Primary navigation">
-        <div className="sidebar-brand">
-          <div className="brand-mark" style={{ width: 34, height: 34 }}>
-            <IconCareCross size={18} />
+    <div className="cc-shell">
+      {/* Desktop Forest-Green Sidebar */}
+      <aside className="cc-sidebar" aria-label="Primary navigation">
+        <div className="cc-sidebar-brand">
+          <div className="cc-brand-badge">
+            <IconCareCross size={20} />
           </div>
           <div style={{ minWidth: 0 }}>
-            <p className="sidebar-brand-title">The Care Circle</p>
-            <p className="sidebar-brand-sub">{userRoleLabel}</p>
+            <p
+              className="font-serif"
+              style={{ margin: 0, fontSize: "1.1rem", fontWeight: 700, color: "#ffffff" }}
+            >
+              Care Circle
+            </p>
+            <p style={{ margin: 0, fontSize: "0.78rem", color: "rgba(247,245,239,0.75)" }}>
+              {modeLabel}
+            </p>
           </div>
         </div>
 
-        <nav className="sidebar-nav" aria-label="Sections">
+        <nav className="cc-sidebar-nav" aria-label="Sections">
           {navItems.map((item) => {
             const Icon = item.icon;
             const isActive = item.id === activeTab;
@@ -77,175 +72,174 @@ export default function AppShell({
               <button
                 key={item.id}
                 type="button"
-                className={`side-nav-btn ${isActive ? "active" : ""} ${item.prominent ? "is-prominent" : ""}`}
+                className={`cc-sidebar-link ${isActive ? "active" : ""}`}
                 aria-current={isActive ? "page" : undefined}
                 onClick={() => onTabChange(item.id)}
               >
-                <Icon size={18} />
-                <span style={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                <Icon size={19} />
+                <span style={{ flex: 1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                   {item.label}
                 </span>
                 {item.badge > 0 && (
-                  <span className={`side-nav-badge tabular ${item.badgeAlert ? "alert" : ""}`}>
+                  <span
+                    className="cc-badge"
+                    style={{
+                      background: isActive
+                        ? "var(--green-primary)"
+                        : item.badgeAlert
+                          ? "var(--emergency)"
+                          : "rgba(255,255,255,0.18)",
+                      color: "#ffffff",
+                      padding: "2px 8px",
+                    }}
+                  >
                     {item.badge}
                   </span>
                 )}
               </button>
             );
           })}
+
+          {onOpenEmergency && (
+            <button
+              type="button"
+              className="cc-sidebar-link"
+              style={{
+                marginTop: 8,
+                background: "rgba(217, 83, 79, 0.2)",
+                color: "#ffd9d8",
+                border: "1px solid rgba(217, 83, 79, 0.45)",
+              }}
+              onClick={onOpenEmergency}
+            >
+              <IconAlert size={19} />
+              <span>Emergency SOS</span>
+            </button>
+          )}
         </nav>
 
-        <div className="sidebar-footer">
-          <div className="row-card" style={{ padding: "10px 12px" }}>
-            <p className="row-title" style={{ margin: 0, fontSize: "0.9rem" }}>{user.name}</p>
-            <p className="field-note" style={{ margin: 0 }}>{userRoleLabel} · {user.phone}</p>
+        <div className="cc-sidebar-footer">
+          <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "4px 6px" }}>
+            <div className="cc-avatar cc-avatar-hero">{user.initials || "CC"}</div>
+            <div style={{ minWidth: 0 }}>
+              <p
+                style={{
+                  margin: 0,
+                  fontWeight: 600,
+                  fontSize: "0.92rem",
+                  color: "#ffffff",
+                  overflow: "hidden",
+                  textOverflow: "ellipsis",
+                  whiteSpace: "nowrap",
+                }}
+              >
+                {user.name}
+              </p>
+              <p style={{ margin: 0, fontSize: "0.76rem", color: "rgba(247,245,239,0.72)" }}>
+                {user.role_label || modeLabel}
+              </p>
+            </div>
           </div>
 
           <button
             type="button"
-            className="btn-outline-sm"
+            className="cc-sidebar-link"
+            style={{ minHeight: 42, color: "rgba(247,245,239,0.85)" }}
             onClick={onLogout}
-            style={{ width: "100%", justifyContent: "center" }}
           >
-            <IconLogOut size={15} />
+            <IconLogOut size={17} />
             <span>Sign Out</span>
           </button>
         </div>
       </aside>
 
-      {/* Main Column */}
-      <div className="workspace-main">
-        <header className="workspace-topbar">
-          <div className="topbar-left">
-            <div className="brand-mark mobile-brand-mark" style={{ width: 32, height: 32 }}>
-              <IconCareCross size={17} />
+      {/* Main Content Area */}
+      <div className="cc-main-wrap">
+        <header className="cc-topbar">
+          <div className="cc-topbar-left">
+            <div className="cc-brand-badge cc-brand-badge-light" style={{ width: 36, height: 36 }}>
+              <IconCareCross size={18} />
             </div>
             <div style={{ minWidth: 0 }}>
-              <p className="topbar-title">{currentTab?.title || currentTab?.label}</p>
-              <p className="topbar-sub">
-                {user.name} · {userRoleLabel}
+              <h1
+                className="font-serif"
+                style={{
+                  margin: 0,
+                  fontSize: "1.18rem",
+                  fontWeight: 600,
+                  lineHeight: 1.2,
+                  whiteSpace: "nowrap",
+                  overflow: "hidden",
+                  textOverflow: "ellipsis",
+                }}
+              >
+                {titleOverride || currentTab?.title || "Care Circle"}
+              </h1>
+              <p
+                style={{ margin: 0, fontSize: "0.76rem", color: "var(--ink-muted)" }}
+                title={syncTitle}
+              >
+                {modeLabel} · {syncLabel}
               </p>
             </div>
           </div>
 
-          <div className="topbar-right">
-            <span className="sync-meta tabular" title={syncTitle}>
-              {syncLabel}
-            </span>
+          <div className="cc-topbar-right">
+            {!apiOnline && (
+              <span className="cc-badge cc-badge-warn" title="Backend offline">
+                <IconWifiOff size={13} />
+                <span>Offline</span>
+              </span>
+            )}
 
-            <span
-              className={`status-dot-pill ${apiOnline ? "" : "offline"}`}
-              title={
-                apiOnline
-                  ? "Connected to FastAPI backend"
-                  : "Backend offline — using local demo mode"
-              }
-            >
-              {apiOnline ? <span className="status-dot" /> : <IconWifiOff size={13} />}
-              <span>{apiOnline ? "Live API" : "Local Demo"}</span>
-            </span>
+            {onOpenEmergency && (
+              <button
+                type="button"
+                className="cc-btn cc-btn-emergency cc-btn-sm cc-btn-pill"
+                onClick={onOpenEmergency}
+              >
+                <IconAlert size={15} />
+                <span>SOS</span>
+              </button>
+            )}
 
             <button
               type="button"
-              className="btn-outline-sm"
+              className="cc-btn cc-btn-outline cc-btn-sm cc-btn-pill"
               onClick={onRefresh}
               disabled={refreshing}
-              aria-label="Refresh data"
-              title={syncTitle}
             >
               <IconRefresh size={15} />
-              <span className="topbar-btn-label">{refreshing ? "Syncing..." : "Refresh"}</span>
-            </button>
-
-            <button
-              type="button"
-              className="btn-outline-sm mobile-role-select"
-              onClick={() => setMobileMenuKey((prev) => (prev === currentMenuKey ? null : currentMenuKey))}
-              aria-expanded={showMobileMenu}
-              aria-controls="mobile-role-drawer"
-              aria-label={showMobileMenu ? "Close account menu" : "Account menu"}
-            >
-              {showMobileMenu ? <IconX size={15} /> : <IconLogOut size={15} />}
-              <span className="topbar-btn-label">Account</span>
+              <span>{refreshing ? "Syncing" : "Sync"}</span>
             </button>
           </div>
         </header>
 
-        {/* Mobile Account Drawer */}
-        {showMobileMenu && (
-          <section
-            id="mobile-role-drawer"
-            className="panel mobile-drawer notice-enter"
-            aria-label="Account session"
-          >
-            <div className="mobile-drawer-head">
-              <p className="sidebar-mini-label" style={{ padding: 0 }}>
-                Signed In Account
-              </p>
-              <button
-                type="button"
-                className="icon-close-btn"
-                onClick={() => setMobileMenuKey(null)}
-                aria-label="Close account menu"
-              >
-                <IconX size={16} />
-              </button>
-            </div>
-
-            <div className="row-card" style={{ padding: "10px 12px" }}>
-              <p className="row-title" style={{ margin: 0 }}>{user.name}</p>
-              <p className="field-note" style={{ margin: 0 }}>{userRoleLabel} · {user.phone}</p>
-            </div>
-
-            <div
-              style={{
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "space-between",
-                gap: 10,
-                paddingTop: 8,
-                borderTop: "1px solid var(--border)",
-              }}
-            >
-              <span className="field-note tabular" title={syncTitle}>
-                {syncLabel}
-              </span>
-              <button
-                type="button"
-                className="btn-outline-sm"
-                onClick={() => {
-                  setMobileMenuKey(null);
-                  onLogout();
-                }}
-              >
-                <IconLogOut size={14} />
-                <span>Sign Out</span>
-              </button>
-            </div>
-          </section>
-        )}
-
-        <main key={`${user.id}-${activeTab}`} className="workspace-body view-enter">
+        <main className="cc-main view-enter" key={`${user.id}-${activeTab}`}>
           {children}
         </main>
       </div>
 
-      {/* Mobile Bottom Navigation (max 5 tabs) */}
-      <nav className="bottom-nav" aria-label="Mobile navigation">
-        {navItems.slice(0, 5).map((item) => {
+      {/* Mobile 5-Tab Bottom Navigation Bar */}
+      <nav className="cc-bottom-nav" aria-label="Bottom navigation">
+        {navItems.map((item) => {
           const Icon = item.icon;
           const isActive = item.id === activeTab;
           return (
             <button
               key={item.id}
               type="button"
-              className={`bottom-nav-btn ${isActive ? "active" : ""} ${item.prominent ? "is-prominent" : ""}`}
+              className={`cc-bottom-tab ${isActive ? "active" : ""}`}
               aria-current={isActive ? "page" : undefined}
               onClick={() => onTabChange(item.id)}
             >
-              <Icon size={19} />
-              {item.badge > 0 && <span className="nav-count tabular">{item.badge}</span>}
+              <Icon size={20} />
               <span>{item.shortLabel || item.label}</span>
+              {item.badge > 0 && (
+                <span className={`cc-tab-badge ${item.badgeAlert ? "alert" : ""}`}>
+                  {item.badge}
+                </span>
+              )}
             </button>
           );
         })}

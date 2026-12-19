@@ -1,11 +1,41 @@
 import { useState } from "react";
-import { IconAlert, IconCareCross, IconCheck, IconPhone, IconShield } from "../components/Icons";
+import {
+  IconAlert,
+  IconCareCross,
+  IconCheck,
+  IconHeart,
+  IconPeople,
+  IconPhone,
+  IconShield,
+  IconUser,
+} from "../components/Icons";
 import { sendOtp, verifyOtp } from "../api";
 
-const SEEDED_NUMBERS = [
-  { label: "Asha (Older Adult)", phone: "9820111223" },
-  { label: "Rohan (Family)", phone: "9820144556" },
-  { label: "Priya (Caregiver)", phone: "9820177889" },
+const SEEDED_ACCOUNTS = [
+  { label: "Asha (Senior Citizen)", phone: "9820111223", role: "Senior Citizen" },
+  { label: "Rohan (Family)", phone: "9820144556", role: "Family Member" },
+  { label: "Priya (Caregiver)", phone: "9820177889", role: "Caregiver" },
+];
+
+const ROLE_OPTIONS = [
+  {
+    id: "older_adult",
+    title: "Senior Citizen",
+    desc: "Large text, simple daily check-ins, medicines & 1-tap SOS.",
+    icon: IconHeart,
+  },
+  {
+    id: "family",
+    title: "Family Member",
+    desc: "Monitor daily routines, alerts, appointments & coordinate care.",
+    icon: IconPeople,
+  },
+  {
+    id: "caregiver",
+    title: "Caregiver",
+    desc: "Manage assigned tasks, medication logs & emergency alerts.",
+    icon: IconUser,
+  },
 ];
 
 export default function LoginPage({ onLogin }) {
@@ -50,7 +80,7 @@ export default function LoginPage({ onLogin }) {
       setOtpInfo(res);
       setStep("otp");
     } catch (err) {
-      setError(err?.message || "Could not send OTP. Please check your connection.");
+      setError(err?.message || "Could not send verification code. Please check your connection.");
     } finally {
       setBusy(false);
     }
@@ -59,7 +89,7 @@ export default function LoginPage({ onLogin }) {
   async function handleVerifyOtp(event) {
     event.preventDefault();
     if (!otp.trim() || otp.trim().length < 4) {
-      setError("Please enter the 6-digit OTP code.");
+      setError("Please enter the 6-digit verification code.");
       return;
     }
 
@@ -82,203 +112,245 @@ export default function LoginPage({ onLogin }) {
       const session = await verifyOtp(payload);
       onLogin(session);
     } catch (err) {
-      setError(err?.message || "Invalid or expired OTP. Please try again.");
+      setError(err?.message || "Invalid or expired code. Please try again.");
     } finally {
       setBusy(false);
     }
   }
 
   return (
-    <div className="login-shell">
-      <div className="login-frame view-enter">
-        <section className="login-intro">
+    <div className="cc-auth-shell">
+      <div className="cc-auth-frame view-enter">
+        {/* Forest Green Editorial Welcome Card */}
+        <section className="cc-auth-hero" aria-label="Welcome to Care Circle">
           <div>
-            <div className="login-brand" style={{ marginBottom: 32 }}>
-              <div className="brand-mark">
+            <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 28 }}>
+              <div className="cc-brand-badge">
                 <IconCareCross size={20} />
               </div>
               <div>
-                <p style={{ margin: 0, fontWeight: 650, fontSize: "1.02rem", letterSpacing: "-0.015em", color: "var(--ink-900)" }}>
-                  The Care Circle
+                <p
+                  className="font-serif"
+                  style={{ margin: 0, fontSize: "1.25rem", fontWeight: 700, color: "#ffffff" }}
+                >
+                  Care Circle
                 </p>
-                <p style={{ margin: 0, fontSize: "0.8rem", color: "var(--ink-500)" }}>
-                  Personal Healthcare &amp; Caregiving Assistant
+                <p style={{ margin: 0, fontSize: "0.82rem", color: "rgba(247,245,239,0.78)" }}>
+                  Personal Healthcare &amp; Caregiving
                 </p>
               </div>
             </div>
 
-            <h1 className="login-title">Calm, reliable care for everyone in the circle.</h1>
-            <p className="login-desc">
-              Sign in or register using just your phone number and a one-time verification code. Your medical records, medications, and appointments stay synced in Supabase.
+            <h1>
+              Care that connects.
+              <br />
+              Support that empowers.
+            </h1>
+            <p style={{ margin: 0, color: "rgba(247,245,239,0.86)", fontSize: "1rem", maxWidth: 400 }}>
+              A calm, trustworthy companion for senior citizens, their families, and dedicated caregivers.
             </p>
           </div>
 
-          <ul className="login-points">
-            <li>
-              <span style={{ color: "var(--brand)", flexShrink: 0, marginTop: 2 }}>
-                <IconCheck size={16} />
-              </span>
-              <span>Simple Phone Number &amp; OTP login — no passwords to remember</span>
-            </li>
-            <li>
-              <span style={{ color: "var(--brand)", flexShrink: 0, marginTop: 2 }}>
-                <IconCheck size={16} />
-              </span>
-              <span>Daily medication schedule, missed-dose alerts &amp; doctor appointments</span>
-            </li>
-            <li>
-              <span style={{ color: "var(--brand)", flexShrink: 0, marginTop: 2 }}>
-                <IconCheck size={16} />
-              </span>
-              <span>Hindi &amp; English voice AI care assistant grounded in your records</span>
-            </li>
-          </ul>
+          <div className="cc-auth-pillars">
+            <div className="cc-auth-pillar">
+              <div style={{ marginBottom: 6, color: "#e6efe7" }}>
+                <IconHeart size={20} />
+              </div>
+              <p style={{ margin: 0, fontWeight: 700, fontSize: "0.9rem" }}>Support</p>
+              <p style={{ margin: "2px 0 0", fontSize: "0.75rem", color: "rgba(247,245,239,0.78)" }}>
+                Daily routines &amp; medicines
+              </p>
+            </div>
+            <div className="cc-auth-pillar">
+              <div style={{ marginBottom: 6, color: "#e6efe7" }}>
+                <IconPeople size={20} />
+              </div>
+              <p style={{ margin: 0, fontWeight: 700, fontSize: "0.9rem" }}>Connect</p>
+              <p style={{ margin: "2px 0 0", fontSize: "0.75rem", color: "rgba(247,245,239,0.78)" }}>
+                Family &amp; caregivers
+              </p>
+            </div>
+            <div className="cc-auth-pillar">
+              <div style={{ marginBottom: 6, color: "#e6efe7" }}>
+                <IconShield size={20} />
+              </div>
+              <p style={{ margin: 0, fontWeight: 700, fontSize: "0.9rem" }}>Protect</p>
+              <p style={{ margin: "2px 0 0", fontSize: "0.75rem", color: "rgba(247,245,239,0.78)" }}>
+                Verified alerts &amp; SOS
+              </p>
+            </div>
+          </div>
         </section>
 
-        <section className="login-picker">
-          <div className="filter-pills" role="tablist" aria-label="Authentication mode" style={{ width: "100%", display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
+        {/* Authentication & Role Selection Card */}
+        <section className="cc-auth-card" aria-label="Sign in or register">
+          <div style={{ marginBottom: 18 }}>
+            <h2 className="font-serif" style={{ margin: "0 0 4px", fontSize: "1.5rem" }}>
+              {mode === "login" ? "Welcome back" : "Create your account"}
+            </h2>
+            <p style={{ margin: 0, color: "var(--ink-secondary)", fontSize: "0.92rem" }}>
+              {mode === "login"
+                ? "Sign in with your phone number and one-time verification code."
+                : "Choose your role and verify your phone number to get started."}
+            </p>
+          </div>
+
+          <div
+            className="cc-pills"
+            role="tablist"
+            aria-label="Authentication mode"
+            style={{ display: "grid", gridTemplateColumns: "1fr 1fr", marginBottom: 18 }}
+          >
             <button
               type="button"
               role="tab"
               aria-selected={mode === "login"}
-              className={`filter-pill ${mode === "login" ? "active" : ""}`}
-              style={{ flex: 1, justifyContent: "center", minHeight: 44 }}
+              className={`cc-pill ${mode === "login" ? "active" : ""}`}
+              style={{ justifyContent: "center" }}
               onClick={() => switchMode("login")}
             >
-              Log In
+              Sign In
             </button>
             <button
               type="button"
               role="tab"
               aria-selected={mode === "register"}
-              className={`filter-pill ${mode === "register" ? "active" : ""}`}
-              style={{ flex: 1, justifyContent: "center", minHeight: 44 }}
+              className={`cc-pill ${mode === "register" ? "active" : ""}`}
+              style={{ justifyContent: "center" }}
               onClick={() => switchMode("register")}
             >
-              Register
+              Get Started
             </button>
           </div>
 
-          <div>
-            <h2 className="page-heading">
-              {mode === "login" ? "Sign in with Phone" : "Create your Care Circle account"}
-            </h2>
-            <p className="page-lead">
-              {step === "phone"
-                ? mode === "login"
-                  ? "Enter your registered phone number to receive a 6-digit OTP."
-                  : "Register your phone number and basic details to store your care records."
-                : `Enter the 6-digit verification code for ${otpInfo?.phone || phone}.`}
-            </p>
-          </div>
-
           {error && (
-            <div className="notice notice-danger" role="alert">
-              <IconAlert size={16} />
+            <div className="cc-notice cc-notice-danger" role="alert" style={{ marginBottom: 16 }}>
+              <IconAlert size={18} />
               <span>{error}</span>
             </div>
           )}
 
           {step === "phone" ? (
-            <form className="stack-sm" onSubmit={handleSendOtp}>
+            <form onSubmit={handleSendOtp} className="cc-stack">
               {mode === "register" && (
                 <>
-                  <label className="field">
-                    <span className="field-label">Full Name</span>
+                  <div className="cc-field">
+                    <span className="cc-label">Select Your Role</span>
+                    <div className="cc-role-grid" role="radiogroup" aria-label="Account role">
+                      {ROLE_OPTIONS.map((opt) => {
+                        const Icon = opt.icon;
+                        const active = role === opt.id;
+                        return (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            role="radio"
+                            aria-checked={active}
+                            className={`cc-role-card ${active ? "active" : ""}`}
+                            onClick={() => setRole(opt.id)}
+                          >
+                            <span className="cc-action-icon">
+                              <Icon size={18} />
+                            </span>
+                            <div style={{ minWidth: 0, flex: 1 }}>
+                              <p style={{ margin: 0, fontWeight: 700, fontSize: "0.95rem" }}>
+                                {opt.title}
+                              </p>
+                              <p style={{ margin: 0, fontSize: "0.8rem", color: "var(--ink-secondary)" }}>
+                                {opt.desc}
+                              </p>
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  <div className="cc-field">
+                    <label className="cc-label" htmlFor="cc-reg-name">
+                      Full Name
+                    </label>
                     <input
-                      type="text"
-                      className="input"
-                      style={{ minHeight: 48, fontSize: "1rem" }}
+                      id="cc-reg-name"
+                      className="cc-input"
+                      placeholder="e.g. Asha Deshmukh"
                       value={name}
                       onChange={(e) => setName(e.target.value)}
-                      placeholder="e.g., Sunita Joshi"
                       required
                     />
-                  </label>
-
-                  <label className="field">
-                    <span className="field-label">Your Role</span>
-                    <select
-                      className="select"
-                      style={{ minHeight: 48, fontSize: "1rem" }}
-                      value={role}
-                      onChange={(e) => setRole(e.target.value)}
-                    >
-                      <option value="older_adult">Older Adult (Senior Citizen)</option>
-                      <option value="family">Family Member</option>
-                      <option value="caregiver">Caregiver</option>
-                    </select>
-                  </label>
+                  </div>
 
                   {role === "older_adult" && (
-                    <div className="form-grid-2">
-                      <label className="field">
-                        <span className="field-label">Age</span>
+                    <div className="cc-grid-2">
+                      <div className="cc-field">
+                        <label className="cc-label" htmlFor="cc-reg-age">
+                          Age (optional)
+                        </label>
                         <input
+                          id="cc-reg-age"
                           type="number"
-                          min="1"
-                          max="129"
-                          className="input"
+                          min="40"
+                          max="120"
+                          className="cc-input"
+                          placeholder="e.g. 72"
                           value={age}
                           onChange={(e) => setAge(e.target.value)}
-                          placeholder="e.g., 70"
                         />
-                      </label>
-                      <label className="field">
-                        <span className="field-label">Blood Group</span>
+                      </div>
+                      <div className="cc-field">
+                        <label className="cc-label" htmlFor="cc-reg-blood">
+                          Blood Group (optional)
+                        </label>
                         <input
-                          type="text"
-                          className="input"
+                          id="cc-reg-blood"
+                          className="cc-input"
+                          placeholder="e.g. O+"
                           value={bloodGroup}
                           onChange={(e) => setBloodGroup(e.target.value)}
-                          placeholder="e.g., B+"
                         />
-                      </label>
+                      </div>
                     </div>
                   )}
                 </>
               )}
 
-              <label className="field">
-                <span className="field-label">Phone Number</span>
-                <div style={{ position: "relative", display: "flex", alignItems: "center", width: "100%" }}>
-                  <span style={{ position: "absolute", left: 14, color: "var(--ink-500)", display: "inline-flex", pointerEvents: "none" }}>
-                    <IconPhone size={18} />
-                  </span>
-                  <input
-                    type="tel"
-                    className="input"
-                    style={{ minHeight: 50, fontSize: "1.05rem", paddingLeft: 42 }}
-                    value={phone}
-                    onChange={(e) => setPhone(e.target.value)}
-                    placeholder="+91 98201 11223"
-                    autoComplete="tel"
-                    required
-                  />
-                </div>
-              </label>
+              <div className="cc-field">
+                <label className="cc-label" htmlFor="cc-auth-phone">
+                  Phone Number
+                </label>
+                <input
+                  id="cc-auth-phone"
+                  type="tel"
+                  className="cc-input"
+                  placeholder="+91 98201 11223"
+                  value={phone}
+                  onChange={(e) => setPhone(e.target.value)}
+                  required
+                />
+              </div>
 
-              <button
-                type="submit"
-                className="btn btn-primary"
-                style={{ minHeight: 50, fontSize: "1.02rem" }}
-                disabled={busy}
-              >
-                {busy ? "Sending OTP..." : "Send OTP"}
+              <button type="submit" className="cc-btn cc-btn-primary" disabled={busy}>
+                <IconPhone size={18} />
+                <span>{busy ? "Sending code..." : "Send Verification Code"}</span>
               </button>
 
               {mode === "login" && (
-                <div className="stack-sm" style={{ paddingTop: 6 }}>
-                  <p className="field-note">Quick-fill seeded Supabase numbers:</p>
-                  <div className="filter-pills">
-                    {SEEDED_NUMBERS.map((item) => (
+                <div style={{ paddingTop: 10, borderTop: "1px solid var(--border)" }}>
+                  <p style={{ margin: "0 0 8px", fontSize: "0.8rem", color: "var(--ink-muted)" }}>
+                    Demo accounts (tap to fill phone number):
+                  </p>
+                  <div className="cc-pills">
+                    {SEEDED_ACCOUNTS.map((acc) => (
                       <button
-                        key={item.phone}
+                        key={acc.phone}
                         type="button"
-                        className="filter-pill"
-                        onClick={() => setPhone(item.phone)}
+                        className="cc-pill"
+                        onClick={() => {
+                          setPhone(acc.phone);
+                          setError("");
+                        }}
                       >
-                        {item.label}
+                        {acc.label}
                       </button>
                     ))}
                   </div>
@@ -286,79 +358,56 @@ export default function LoginPage({ onLogin }) {
               )}
             </form>
           ) : (
-            <form className="stack-sm" onSubmit={handleVerifyOtp}>
-              {otpInfo?.delivery_mode === "dev_preview" && otpInfo?.dev_otp && (
-                <div className="notice notice-warn" role="status">
-                  <IconShield size={16} />
-                  <span>
-                    <strong>Dev Preview (No SMS gateway configured):</strong> Your OTP is{" "}
-                    <strong className="tabular">{otpInfo.dev_otp}</strong>
-                  </span>
+            <form onSubmit={handleVerifyOtp} className="cc-stack">
+              {otpInfo?.dev_otp && (
+                <div className="cc-notice cc-notice-info">
+                  <IconCheck size={18} />
+                  <div>
+                    <p style={{ margin: 0, fontWeight: 700 }}>
+                      Development Verification Code: {otpInfo.dev_otp}
+                    </p>
+                    <p style={{ margin: "2px 0 0", fontSize: "0.82rem" }}>
+                      Sent for {otpInfo.phone} (no SMS gateway configured in local mode).
+                    </p>
+                  </div>
                 </div>
               )}
 
-              <label className="field">
-                <span className="field-label">6-Digit OTP Code</span>
+              <div className="cc-field">
+                <label className="cc-label" htmlFor="cc-auth-otp">
+                  6-Digit Verification Code
+                </label>
                 <input
+                  id="cc-auth-otp"
                   type="text"
                   inputMode="numeric"
-                  maxLength={6}
-                  className="input tabular"
-                  style={{ minHeight: 52, fontSize: "1.3rem", letterSpacing: "0.2em", textAlign: "center" }}
+                  className="cc-input"
+                  placeholder="Enter 6-digit code"
                   value={otp}
-                  onChange={(e) => setOtp(e.target.value.replace(/\D/g, ""))}
-                  placeholder="••••••"
+                  onChange={(e) => setOtp(e.target.value)}
                   autoFocus
                   required
                 />
-              </label>
+              </div>
 
-              <button
-                type="submit"
-                className="btn btn-primary"
-                style={{ minHeight: 50, fontSize: "1.02rem" }}
-                disabled={busy}
-              >
-                {busy
-                  ? "Verifying..."
-                  : mode === "register"
-                    ? "Verify & Create Account"
-                    : "Verify & Log In"}
-              </button>
-
-              <div className="row-between">
+              <div style={{ display: "flex", gap: 10 }}>
                 <button
                   type="button"
-                  className="btn-ghost-sm"
-                  disabled={busy}
+                  className="cc-btn cc-btn-outline"
                   onClick={() => {
                     setStep("phone");
                     setOtp("");
                     setError("");
                   }}
                 >
-                  Change Phone Number
+                  Change Number
                 </button>
-                <button
-                  type="button"
-                  className="btn-ghost-sm"
-                  disabled={busy}
-                  onClick={handleSendOtp}
-                >
-                  Resend OTP
+                <button type="submit" className="cc-btn cc-btn-primary" style={{ flex: 1 }} disabled={busy}>
+                  {busy ? "Verifying..." : "Verify & Continue"}
                 </button>
               </div>
             </form>
           )}
-
-          <div className="permission-box">
-            <span style={{ color: "var(--brand)", flexShrink: 0, marginTop: 2 }}>
-              <IconShield size={16} />
-            </span>
-            <span>
-              Your phone number and care details are stored in Supabase Postgres. Real SMS delivery requires configuring an SMS provider.
-            </span>
-          </div>
         </section>
       </div>
     </div>

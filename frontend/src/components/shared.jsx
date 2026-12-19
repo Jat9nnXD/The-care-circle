@@ -1,9 +1,13 @@
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
+  IconActivity,
   IconAlert,
+  IconBell,
   IconCheck,
   IconCheckAll,
+  IconMedical,
+  IconPeople,
   IconPhone,
   IconPlus,
   IconSearch,
@@ -11,323 +15,57 @@ import {
   IconTrash,
   IconX,
 } from "./Icons";
-import {
-  formatRelativeTime,
-  formatTimeShort,
-  normalizeMedical,
-  ORDER_STATUS_META,
-  REQUEST_STATUS_META,
-} from "../utils/format";
+import { formatRelativeTime } from "../utils/format";
 
-function parseTimestamp(value) {
-  if (!value) return null;
-  const ms = Date.parse(value);
-  return Number.isNaN(ms) ? null : ms;
-}
-
-export function KpiCard({
-  label,
-  value,
-  foot,
-  icon: Icon,
-  tone,
-  onClick,
-  active = false,
-  smallValue = false,
-}) {
-  const toneClass =
-    tone === "ok"
-      ? "is-ok"
-      : tone === "warn"
-        ? "is-warn"
-        : tone === "alert"
-          ? "is-alert"
-          : "";
-
-  const content = (
-    <>
-      <div className="kpi-top">
-        <span>{label}</span>
-        {Icon && <Icon size={16} />}
-      </div>
-      <p className={`kpi-value tabular ${smallValue ? "small-text" : ""}`}>{value}</p>
-      {foot && <p className="kpi-foot">{foot}</p>}
-    </>
-  );
-
-  if (onClick) {
-    return (
-      <button
-        type="button"
-        className={`kpi-card ${toneClass}`}
-        aria-pressed={Boolean(active)}
-        onClick={onClick}
-      >
-        {content}
-      </button>
-    );
-  }
-
-  return <div className={`kpi-card ${toneClass}`}>{content}</div>;
-}
-
-export function ActivityTimeline({
-  requests = [],
-  checkIns = [],
-  pharmacyOrders = [],
-  notifications = [],
-  limit = 6,
-  emptyText = "No recent activity yet.",
-}) {
-  const items = useMemo(() => {
-    const merged = [];
-
-    for (const req of requests) {
-      if (!req) continue;
-      const statusMeta = REQUEST_STATUS_META[req.status] || {
-        label: req.status || "Open",
-        cls: "badge-blue",
-      };
-      const assignedTo = req.assigned_to || "";
-      const hasAssignee = assignedTo && assignedTo !== "Not assigned yet";
-      const timestamp = req.updated_at || req.created_at || "";
-      const dotTone =
-        req.status === "escalated"
-          ? "alert"
-          : req.status === "completed"
-            ? "ok"
-            : req.status === "pending"
-              ? "warn"
-              : "";
-
-      merged.push({
-        id: `req-${req.id}`,
-        category: "Request",
-        title: req.title || "Care request",
-        meta: [req.category, hasAssignee ? assignedTo : null].filter(Boolean).join(" · "),
-        badgeLabel: statusMeta.label,
-        badgeCls: statusMeta.cls,
-        dotTone,
-        timestamp,
-        sortMs: parseTimestamp(timestamp),
-      });
-    }
-
-    for (const chk of checkIns) {
-      if (!chk) continue;
-      const isFine = chk.state === "fine";
-      const timestamp = chk.created_at || "";
-      merged.push({
-        id: `chk-${chk.id}`,
-        category: "Check-In",
-        title: isFine ? "Daily check-in: Feeling fine" : "Daily check-in: Requested check",
-        meta: chk.note || chk.patient_name || "",
-        badgeLabel: isFine ? "Fine" : "Needs Check",
-        badgeCls: isFine ? "badge-ok" : "badge-warn",
-        dotTone: isFine ? "ok" : "warn",
-        timestamp,
-        sortMs: parseTimestamp(timestamp),
-      });
-    }
-
-    for (const order of pharmacyOrders) {
-      if (!order) continue;
-      const statusMeta = ORDER_STATUS_META[order.status] || {
-        label: order.status || "Sent",
-        cls: "badge-warn",
-      };
-      const medsCount = Array.isArray(order.medicines) ? order.medicines.length : 0;
-      const fulfillmentLabel =
-        order.fulfillment === "pickup"
-          ? "Pickup"
-          : order.fulfillment === "delivery"
-            ? "Delivery"
-            : null;
-      const timestamp = order.updated_at || order.created_at || "";
-      const dotTone =
-        order.status === "cancelled"
-          ? "alert"
-          : order.status === "ready" || order.status === "delivered"
-            ? "ok"
-            : order.status === "sent"
-              ? "warn"
-              : "";
-
-      merged.push({
-        id: `ord-${order.id}`,
-        category: "Pharmacy",
-        title: order.pharmacy_name || "Test Partner Pharmacy",
-        meta: [
-          medsCount > 0 ? `${medsCount} item${medsCount === 1 ? "" : "s"}` : null,
-          fulfillmentLabel,
-          "Demo",
-        ]
-          .filter(Boolean)
-          .join(" · "),
-        badgeLabel: statusMeta.label,
-        badgeCls: statusMeta.cls,
-        dotTone,
-        timestamp,
-        sortMs: parseTimestamp(timestamp),
-      });
-    }
-
-    for (const notif of notifications) {
-      if (!notif) continue;
-      const severity = notif.severity || "info";
-      const timestamp = notif.created_at || "";
-      const badgeCls =
-        severity === "urgent"
-          ? "badge-alert"
-          : severity === "warning"
-            ? "badge-warn"
-            : severity === "success"
-              ? "badge-ok"
-              : "badge-blue";
-      const dotTone =
-        severity === "urgent"
-          ? "alert"
-          : severity === "warning"
-            ? "warn"
-            : severity === "success"
-              ? "ok"
-              : "neutral";
-
-      merged.push({
-        id: `notif-${notif.id}`,
-        category: "Alert",
-        title: notif.title || "Update",
-        meta: notif.message || "",
-        badgeLabel: severity.charAt(0).toUpperCase() + severity.slice(1),
-        badgeCls,
-        dotTone,
-        timestamp,
-        sortMs: parseTimestamp(timestamp),
-      });
-    }
-
-    merged.sort((a, b) => {
-      if (a.sortMs !== null && b.sortMs !== null) return b.sortMs - a.sortMs;
-      if (a.sortMs !== null) return -1;
-      if (b.sortMs !== null) return 1;
-      return 0;
-    });
-
-    return merged.slice(0, limit);
-  }, [requests, checkIns, pharmacyOrders, notifications, limit]);
-
-  if (items.length === 0) {
-    return <div className="empty-state">{emptyText}</div>;
-  }
-
-  return (
-    <ol className="timeline" aria-label="Recent activity timeline">
-      {items.map((item) => (
-        <li key={item.id} className="timeline-item">
-          <div className="timeline-rail" aria-hidden="true">
-            <span className={`timeline-dot ${item.dotTone}`} />
-          </div>
-          <div className="timeline-body">
-            <div className="timeline-head">
-              <p className="item-title" style={{ fontSize: "0.91rem" }}>
-                {item.title}
-              </p>
-              {item.timestamp && (
-                <span
-                  className="timeline-time tabular"
-                  title={formatTimeShort(item.timestamp)}
-                >
-                  {formatRelativeTime(item.timestamp)}
-                </span>
-              )}
-            </div>
-            <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-              <span className={`badge ${item.badgeCls}`}>{item.badgeLabel}</span>
-              <span className="item-note" style={{ margin: 0 }}>
-                {item.category}
-                {item.meta ? ` · ${item.meta}` : ""}
-              </span>
-            </div>
-          </div>
-        </li>
-      ))}
-    </ol>
-  );
-}
-
+/* ---------- Accessible Confirmation Dialog ---------- */
 export function ConfirmModal({
   open,
   title,
   message,
   confirmLabel = "Confirm",
   cancelLabel = "Cancel",
-  tone = "alert",
+  danger = false,
   busy = false,
   onConfirm,
   onCancel,
 }) {
-  const titleId = useId();
-  const messageId = useId();
-  const cancelBtnRef = useRef(null);
-  const previousFocusRef = useRef(null);
+  const cancelRef = useRef(null);
 
   useEffect(() => {
     if (!open) return undefined;
+    const prev = document.activeElement;
+    cancelRef.current?.focus();
 
-    previousFocusRef.current = document.activeElement;
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-
-    const focusTimer = setTimeout(() => {
-      cancelBtnRef.current?.focus();
-    }, 0);
-
-    function handleKeyDown(event) {
-      if (event.key === "Escape" && !busy) {
-        event.preventDefault();
-        onCancel?.();
-      }
+    function onKeyDown(e) {
+      if (e.key === "Escape" && !busy) onCancel?.();
     }
-
-    window.addEventListener("keydown", handleKeyDown);
+    window.addEventListener("keydown", onKeyDown);
     return () => {
-      clearTimeout(focusTimer);
-      window.removeEventListener("keydown", handleKeyDown);
-      document.body.style.overflow = prevOverflow;
-      if (previousFocusRef.current && typeof previousFocusRef.current.focus === "function") {
-        previousFocusRef.current.focus();
-      }
+      window.removeEventListener("keydown", onKeyDown);
+      if (prev && typeof prev.focus === "function") prev.focus();
     };
   }, [open, busy, onCancel]);
 
   if (!open) return null;
 
-  const confirmBtnClass = tone === "alert" ? "btn btn-danger-soft btn-compact" : "btn btn-primary btn-compact";
-
   return createPortal(
     <div
-      className="modal-backdrop"
-      role="presentation"
-      onClick={(event) => {
-        if (event.target === event.currentTarget && !busy) {
-          onCancel?.();
-        }
+      className="cc-modal-backdrop"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="cc-confirm-title"
+      onClick={(e) => {
+        if (e.target === e.currentTarget && !busy) onCancel?.();
       }}
     >
-      <div
-        className="modal-dialog"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={titleId}
-        aria-describedby={message ? messageId : undefined}
-      >
-        <div className="modal-header">
-          <h3 id={titleId} className="card-title">
+      <div className="cc-modal">
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, marginBottom: 10 }}>
+          <h3 id="cc-confirm-title" className="font-serif" style={{ margin: 0, fontSize: "1.25rem" }}>
             {title}
           </h3>
           <button
             type="button"
-            className="icon-close-btn"
+            className="cc-btn cc-btn-outline cc-btn-sm"
             onClick={onCancel}
             disabled={busy}
             aria-label="Close dialog"
@@ -336,17 +74,15 @@ export function ConfirmModal({
           </button>
         </div>
 
-        {message && (
-          <p id={messageId} className="modal-body">
-            {message}
-          </p>
-        )}
+        <p style={{ margin: "0 0 20px", color: "var(--ink-secondary)", fontSize: "0.96rem" }}>
+          {message}
+        </p>
 
-        <div className="modal-actions">
+        <div style={{ display: "flex", justifyContent: "flex-end", gap: 10 }}>
           <button
-            ref={cancelBtnRef}
+            ref={cancelRef}
             type="button"
-            className="btn btn-secondary btn-compact"
+            className="cc-btn cc-btn-outline"
             onClick={onCancel}
             disabled={busy}
           >
@@ -354,11 +90,11 @@ export function ConfirmModal({
           </button>
           <button
             type="button"
-            className={confirmBtnClass}
+            className={`cc-btn ${danger ? "cc-btn-emergency" : "cc-btn-primary"}`}
             onClick={onConfirm}
             disabled={busy}
           >
-            {busy ? "Please wait..." : confirmLabel}
+            {busy ? "Working..." : confirmLabel}
           </button>
         </div>
       </div>
@@ -367,76 +103,211 @@ export function ConfirmModal({
   );
 }
 
+/* ---------- KPI Summary Card ---------- */
+export function KpiCard({ label, value, hint, tone = "default", active = false, onClick }) {
+  const toneStyles = {
+    default: { bg: "var(--bg-surface)", border: "var(--border)", color: "var(--ink-primary)" },
+    green: { bg: "var(--green-soft)", border: "var(--green-soft-border)", color: "var(--green-primary)" },
+    warn: { bg: "var(--warn-bg)", border: "var(--warn-border)", color: "var(--warn)" },
+    alert: { bg: "var(--emergency-bg)", border: "var(--emergency-border)", color: "var(--emergency-dark)" },
+  }[tone] || { bg: "var(--bg-surface)", border: "var(--border)", color: "var(--ink-primary)" };
+
+  const sharedStyle = {
+    background: toneStyles.bg,
+    border: `1.5px solid ${active ? "var(--green-primary)" : toneStyles.border}`,
+    borderRadius: "var(--radius-md)",
+    padding: "16px",
+    textAlign: "left",
+    display: "flex",
+    flexDirection: "column",
+    gap: 4,
+    width: "100%",
+    boxShadow: "var(--shadow-card)",
+  };
+
+  const content = (
+    <>
+      <span style={{ fontSize: "0.82rem", fontWeight: 600, color: "var(--ink-secondary)" }}>
+        {label}
+      </span>
+      <span
+        className="font-serif"
+        style={{ fontSize: "1.65rem", fontWeight: 700, color: toneStyles.color, lineHeight: 1.15 }}
+      >
+        {value}
+      </span>
+      {hint && (
+        <span style={{ fontSize: "0.78rem", color: "var(--ink-muted)" }}>{hint}</span>
+      )}
+    </>
+  );
+
+  if (onClick) {
+    return (
+      <button type="button" style={sharedStyle} aria-pressed={active} onClick={onClick}>
+        {content}
+      </button>
+    );
+  }
+  return <div style={sharedStyle}>{content}</div>;
+}
+
+/* ---------- Verified Medical Summary Cards ---------- */
+export function MedicalSummaryCards({ medical }) {
+  if (!medical) return null;
+  const allergies = Array.isArray(medical.allergies) ? medical.allergies : [];
+  const conditions = Array.isArray(medical.conditions) ? medical.conditions : [];
+
+  return (
+    <div className="cc-card">
+      <div className="cc-section-head">
+        <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+          <span className="cc-action-icon">
+            <IconMedical size={20} />
+          </span>
+          <div>
+            <h3 className="cc-section-title">Verified Medical Summary</h3>
+            <p style={{ margin: 0, fontSize: "0.84rem", color: "var(--ink-muted)" }}>
+              From your Care Circle health profile
+            </p>
+          </div>
+        </div>
+        {medical.blood_group && (
+          <span className="cc-badge cc-badge-alert">Blood Group: {medical.blood_group}</span>
+        )}
+      </div>
+
+      <div className="cc-grid-2" style={{ marginTop: 12 }}>
+        <div className="cc-card-warm" style={{ padding: 14 }}>
+          <p style={{ margin: "0 0 4px", fontSize: "0.8rem", fontWeight: 600, color: "var(--ink-muted)" }}>
+            Primary Doctor
+          </p>
+          <p style={{ margin: 0, fontWeight: 700 }}>{medical.primary_doctor || "Not listed"}</p>
+          <p style={{ margin: "2px 0 0", fontSize: "0.86rem", color: "var(--ink-secondary)" }}>
+            {medical.clinic_name || "Clinic not listed"}
+          </p>
+          {medical.doctor_phone && (
+            <a
+              href={`tel:${medical.doctor_phone}`}
+              className="cc-btn cc-btn-outline cc-btn-sm"
+              style={{ marginTop: 10, textDecoration: "none" }}
+            >
+              <IconPhone size={15} />
+              <span>Call Doctor</span>
+            </a>
+          )}
+        </div>
+
+        <div className="cc-card-warm" style={{ padding: 14 }}>
+          <p style={{ margin: "0 0 6px", fontSize: "0.8rem", fontWeight: 600, color: "var(--ink-muted)" }}>
+            Known Allergies &amp; Conditions
+          </p>
+          {allergies.length > 0 && (
+            <p style={{ margin: "0 0 6px", fontSize: "0.88rem", color: "var(--emergency-dark)", fontWeight: 600 }}>
+              Allergies: {allergies.join(", ")}
+            </p>
+          )}
+          {conditions.length > 0 ? (
+            <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+              {conditions.map((c) => (
+                <span key={c.name} className="cc-badge cc-badge-neutral">
+                  {c.name}
+                </span>
+              ))}
+            </div>
+          ) : (
+            <p style={{ margin: 0, fontSize: "0.86rem", color: "var(--ink-muted)" }}>
+              No conditions recorded.
+            </p>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/* ---------- Notifications Panel ---------- */
 export function NotificationsPanel({
   notifications = [],
   onMarkRead,
   onMarkAllRead,
-  emptyText = "No updates right now.",
+  title = "Alerts & Updates",
 }) {
-  const unreadCount = notifications.filter((item) => !item.read).length;
+  const unreadCount = notifications.filter((n) => !n.read).length;
 
   return (
-    <section className="panel-tight">
-      {notifications.length > 0 && (
-        <div className="notif-header-bar">
-          <p className="field-note tabular" style={{ fontWeight: 550 }}>
-            {unreadCount > 0
-              ? `${unreadCount} unread update${unreadCount === 1 ? "" : "s"}`
-              : "All caught up"}
-          </p>
-          {unreadCount > 0 && onMarkAllRead && (
-            <button
-              type="button"
-              className="btn-ghost-sm"
-              onClick={onMarkAllRead}
-            >
-              <IconCheckAll size={15} />
-              <span>Mark all read</span>
-            </button>
+    <section className="cc-card" aria-label={title}>
+      <div className="cc-section-head">
+        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+          <IconBell size={19} />
+          <h3 className="cc-section-title">{title}</h3>
+          {unreadCount > 0 && (
+            <span className="cc-badge cc-badge-alert">{unreadCount} new</span>
           )}
         </div>
-      )}
+        {onMarkAllRead && unreadCount > 0 && (
+          <button
+            type="button"
+            className="cc-btn cc-btn-outline cc-btn-sm"
+            onClick={onMarkAllRead}
+          >
+            <IconCheckAll size={15} />
+            <span>Mark all read</span>
+          </button>
+        )}
+      </div>
 
       {notifications.length === 0 ? (
-        <div className="empty-state">{emptyText}</div>
+        <p style={{ margin: 0, color: "var(--ink-muted)", fontSize: "0.94rem" }}>
+          No notifications right now.
+        </p>
       ) : (
-        notifications.map((item) => {
-          const severity = item.severity || "info";
-          const badgeCls =
-            severity === "urgent"
-              ? "badge-alert"
-              : severity === "warning"
-                ? "badge-warn"
-                : severity === "success"
-                  ? "badge-ok"
-                  : "badge-blue";
-
-          return (
-            <div key={item.id} className={`notif-item ${item.read ? "" : "unread"}`}>
-              {!item.read && (
-                <span
-                  className={`unread-dot ${severity}`}
-                  aria-label="Unread"
-                />
-              )}
+        <div>
+          {notifications.slice(0, 8).map((item) => {
+            const sev = item.severity || item.level || "info";
+            const badgeCls =
+              sev === "urgent" || sev === "alert"
+                ? "cc-badge-alert"
+                : sev === "warning" || sev === "warn"
+                  ? "cc-badge-warn"
+                  : sev === "success"
+                    ? "cc-badge-ok"
+                    : "cc-badge-info";
+            const badgeLabel =
+              sev === "urgent" || sev === "alert"
+                ? "Urgent"
+                : sev === "warning" || sev === "warn"
+                  ? "Attention"
+                  : sev === "success"
+                    ? "Done"
+                    : "Update";
+            return (
+            <div key={item.id} className="cc-list-row">
               <div style={{ minWidth: 0, flex: 1 }}>
                 <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-                  <p className="item-title">{item.title}</p>
-                  <span className={`badge ${badgeCls}`}>{severity}</span>
+                  <span className={`cc-badge ${badgeCls}`}>{badgeLabel}</span>
+                  {!item.read && (
+                    <span style={{ fontSize: "0.75rem", fontWeight: 700, color: "var(--green-primary)" }}>
+                      Unread
+                    </span>
+                  )}
+                  <span style={{ fontSize: "0.78rem", color: "var(--ink-muted)" }}>
+                    {formatRelativeTime(item.created_at)}
+                  </span>
                 </div>
-                <p className="item-sub">{item.message}</p>
-                <p
-                  className="item-note tabular"
-                  title={formatTimeShort(item.created_at)}
-                >
-                  {formatRelativeTime(item.created_at)}
+                {item.title && (
+                  <p style={{ margin: "6px 0 0", fontWeight: 700, fontSize: "0.94rem" }}>
+                    {item.title}
+                  </p>
+                )}
+                <p style={{ margin: item.title ? "2px 0 0" : "6px 0 0", fontWeight: item.read ? 400 : 500, fontSize: "0.92rem", color: item.title ? "var(--ink-secondary)" : "var(--ink-primary)" }}>
+                  {item.message}
                 </p>
               </div>
-
               {!item.read && onMarkRead && (
                 <button
                   type="button"
-                  className="btn-outline-sm"
+                  className="cc-btn cc-btn-outline cc-btn-sm"
                   onClick={() => onMarkRead(item.id)}
                 >
                   <IconCheck size={14} />
@@ -444,47 +315,116 @@ export function NotificationsPanel({
                 </button>
               )}
             </div>
-          );
-        })
+            );
+          })}
+        </div>
       )}
     </section>
   );
 }
 
+/* ---------- Unified Activity Timeline ---------- */
+export function ActivityTimeline({ requests = [], checkIns = [], pharmacyOrders = [], limit = 6 }) {
+  const items = useMemo(() => {
+    const combined = [];
+    for (const r of requests) {
+      combined.push({
+        id: `req-${r.id}`,
+        time: r.updated_at || r.created_at,
+        title: `${r.category || "Care Request"}: ${r.title || r.details || r.description || "Assistance requested"}`,
+        meta: r.status === "escalated" ? "Escalated to family" : `Status: ${r.status}`,
+        tone: r.status === "escalated" ? "alert" : r.status === "completed" ? "ok" : "info",
+      });
+    }
+    for (const c of checkIns) {
+      const checkState = c.state || c.status;
+      combined.push({
+        id: `chk-${c.id}`,
+        time: c.created_at,
+        title: checkState === "fine" ? "Daily check-in: Feeling fine" : "Daily check-in: Requested check-in",
+        meta: c.note || "Routine wellness check",
+        tone: checkState === "fine" ? "ok" : "warn",
+      });
+    }
+    for (const o of pharmacyOrders) {
+      combined.push({
+        id: `ord-${o.id}`,
+        time: o.updated_at || o.created_at,
+        title: `Pharmacy order (${o.pharmacy_name || "Test Pharmacy"})`,
+        meta: `Order status: ${o.status}`,
+        tone: o.status === "delivered" ? "ok" : "info",
+      });
+    }
+    return combined
+      .sort((a, b) => new Date(b.time || 0) - new Date(a.time || 0))
+      .slice(0, limit);
+  }, [requests, checkIns, pharmacyOrders, limit]);
+
+  return (
+    <section className="cc-card" aria-label="Recent activity">
+      <div className="cc-section-head">
+        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+          <IconActivity size={19} />
+          <h3 className="cc-section-title">Recent Activity</h3>
+        </div>
+      </div>
+
+      {items.length === 0 ? (
+        <p style={{ margin: 0, color: "var(--ink-muted)" }}>No recent activity recorded yet.</p>
+      ) : (
+        <div>
+          {items.map((item) => (
+            <div key={item.id} className="cc-list-row">
+              <div style={{ minWidth: 0, flex: 1 }}>
+                <p style={{ margin: 0, fontWeight: 600, fontSize: "0.95rem" }}>{item.title}</p>
+                <p style={{ margin: "2px 0 0", fontSize: "0.84rem", color: "var(--ink-secondary)" }}>
+                  {item.meta}
+                </p>
+              </div>
+              <span style={{ fontSize: "0.78rem", color: "var(--ink-muted)", whiteSpace: "nowrap" }}>
+                {formatRelativeTime(item.time)}
+              </span>
+            </div>
+          ))}
+        </div>
+      )}
+    </section>
+  );
+}
+
+/* ---------- Authorised Circle / Family & Caregivers ---------- */
 export function AuthorisedPeopleSection({
   people = [],
-  canManage = true,
+  canManage = false,
   onAddPerson,
   onDeletePerson,
 }) {
-  const [searchQuery, setSearchQuery] = useState("");
-  const [showForm, setShowForm] = useState(false);
+  const [query, setQuery] = useState("");
+  const [showAdd, setShowAdd] = useState(false);
   const [name, setName] = useState("");
   const [relation, setRelation] = useState("");
   const [phone, setPhone] = useState("");
-  const [role, setRole] = useState("Authorised Caregiver");
-  const [error, setError] = useState("");
-  const [deleteError, setDeleteError] = useState("");
+  const [role, setRole] = useState("Family Member");
   const [busy, setBusy] = useState(false);
-  const [personToDelete, setPersonToDelete] = useState(null);
-  const [deleteBusy, setDeleteBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [deleteTarget, setDeleteTarget] = useState(null);
+  const [deleting, setDeleting] = useState(false);
 
-  const normalizedQuery = searchQuery.trim().toLowerCase();
-  const filteredPeople = useMemo(() => {
-    if (!normalizedQuery) return people;
-    return people.filter((person) => {
-      const haystack = [person.name, person.relation, person.role, person.phone]
-        .filter(Boolean)
-        .join(" ")
-        .toLowerCase();
-      return haystack.includes(normalizedQuery);
-    });
-  }, [people, normalizedQuery]);
+  const filtered = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return people;
+    return people.filter(
+      (p) =>
+        (p.name || "").toLowerCase().includes(q) ||
+        (p.relation || "").toLowerCase().includes(q) ||
+        (p.role || "").toLowerCase().includes(q)
+    );
+  }, [people, query]);
 
-  async function handleSubmit(event) {
-    event.preventDefault();
+  async function handleAdd(e) {
+    e.preventDefault();
     if (!name.trim() || !relation.trim() || !phone.trim()) {
-      setError("Please fill in name, relationship, and phone number.");
+      setError("Please enter name, relation, and phone number.");
       return;
     }
     setBusy(true);
@@ -495,393 +435,189 @@ export function AuthorisedPeopleSection({
         relation: relation.trim(),
         phone: phone.trim(),
         role,
-        permissions: "Can receive help requests and coordinate care assistance.",
       });
       setName("");
       setRelation("");
       setPhone("");
-      setShowForm(false);
+      setShowAdd(false);
     } catch (err) {
-      setError(err?.message || "Could not add trusted person.");
+      setError(err?.message || "Could not add person.");
     } finally {
       setBusy(false);
     }
   }
 
-  async function handleConfirmDelete() {
-    if (!personToDelete || !onDeletePerson) return;
-    setDeleteBusy(true);
-    setDeleteError("");
+  async function confirmDelete() {
+    if (!deleteTarget) return;
+    setDeleting(true);
     try {
-      await onDeletePerson(personToDelete.id);
-      setPersonToDelete(null);
-    } catch (err) {
-      setDeleteError(err?.message || "Could not remove this contact.");
-      setPersonToDelete(null);
+      await onDeletePerson(deleteTarget.id);
+      setDeleteTarget(null);
     } finally {
-      setDeleteBusy(false);
+      setDeleting(false);
     }
   }
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 18 }}>
-      <div className="section-header-row" style={{ marginBottom: 0 }}>
-        <div>
-          <h1 className="page-heading">Authorised People</h1>
-          <p className="page-lead">
-            Only these trusted contacts can receive requests, assign tasks, or view care updates.
-          </p>
+    <section className="cc-card" aria-label="Care Circle members">
+      <div className="cc-section-head">
+        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+          <IconPeople size={19} />
+          <h3 className="cc-section-title">Trusted Care Circle</h3>
         </div>
-        {canManage && !showForm && (
+        {canManage && onAddPerson && (
           <button
             type="button"
-            className="btn btn-primary btn-compact"
-            onClick={() => {
-              setError("");
-              setShowForm(true);
-            }}
+            className="cc-btn cc-btn-secondary cc-btn-sm"
+            onClick={() => setShowAdd((v) => !v)}
           >
-            <IconPlus size={16} />
-            <span>Add Person</span>
+            <IconPlus size={15} />
+            <span>{showAdd ? "Close" : "Add Person"}</span>
           </button>
         )}
       </div>
 
-      <div className="toolbar-row">
-        <div className="search-wrap">
-          <span className="search-icon" aria-hidden="true">
-            <IconSearch size={16} />
-          </span>
-          <input
-            type="search"
-            className="search-input"
-            placeholder="Search people or phone..."
-            aria-label="Search authorised people"
-            value={searchQuery}
-            onChange={(event) => setSearchQuery(event.target.value)}
-          />
-          {searchQuery && (
-            <button
-              type="button"
-              className="search-clear"
-              aria-label="Clear search"
-              onClick={() => setSearchQuery("")}
-            >
-              <IconX size={15} />
-            </button>
-          )}
-        </div>
-        <span className="field-note tabular">
-          Showing {filteredPeople.length} of {people.length}
+      <div style={{ position: "relative", marginBottom: 14 }}>
+        <span
+          style={{
+            position: "absolute",
+            left: 14,
+            top: "50%",
+            transform: "translateY(-50%)",
+            color: "var(--ink-muted)",
+            pointerEvents: "none",
+          }}
+        >
+          <IconSearch size={16} />
         </span>
+        <input
+          type="search"
+          className="cc-input"
+          style={{ paddingLeft: 40 }}
+          placeholder="Search family or caregivers..."
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          aria-label="Search trusted people"
+        />
       </div>
 
-      {deleteError && (
-        <div className="panel-alert notice-enter" role="alert">
-          <p className="alert-body">{deleteError}</p>
-        </div>
-      )}
-
-      {showForm && (
-        <form className="panel notice-enter" onSubmit={handleSubmit} noValidate>
-          <h3 className="card-title" style={{ marginBottom: 14 }}>
-            Add Trusted Person
-          </h3>
-          <div className="two-col even">
-            <div className="form-group">
-              <label className="form-label" htmlFor="ap-name">
-                Full Name
-              </label>
-              <input
-                id="ap-name"
-                className="form-input"
-                placeholder="e.g. Sunita Joshi"
-                value={name}
-                onChange={(event) => setName(event.target.value)}
-              />
+      {showAdd && (
+        <form onSubmit={handleAdd} className="cc-card-warm" style={{ marginBottom: 16 }}>
+          <div className="cc-stack">
+            {error && (
+              <div className="cc-notice cc-notice-danger" role="alert">
+                <IconAlert size={16} />
+                <span>{error}</span>
+              </div>
+            )}
+            <div className="cc-grid-2">
+              <div className="cc-field">
+                <label className="cc-label">Full Name</label>
+                <input
+                  className="cc-input"
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  placeholder="e.g. Meera Sharma"
+                />
+              </div>
+              <div className="cc-field">
+                <label className="cc-label">Relation</label>
+                <input
+                  className="cc-input"
+                  value={relation}
+                  onChange={(e) => setRelation(e.target.value)}
+                  placeholder="e.g. Daughter, Nurse"
+                />
+              </div>
+              <div className="cc-field">
+                <label className="cc-label">Phone Number</label>
+                <input
+                  className="cc-input"
+                  value={phone}
+                  onChange={(e) => setPhone(e.target.value)}
+                  placeholder="+91 98201..."
+                />
+              </div>
+              <div className="cc-field">
+                <label className="cc-label">Role</label>
+                <select className="cc-select" value={role} onChange={(e) => setRole(e.target.value)}>
+                  <option value="Family Member">Family Member</option>
+                  <option value="Caregiver">Caregiver</option>
+                  <option value="Doctor">Doctor</option>
+                </select>
+              </div>
             </div>
-            <div className="form-group">
-              <label className="form-label" htmlFor="ap-rel">
-                Relationship
-              </label>
-              <input
-                id="ap-rel"
-                className="form-input"
-                placeholder="e.g. Sister or Neighbour"
-                value={relation}
-                onChange={(event) => setRelation(event.target.value)}
-              />
+            <div style={{ display: "flex", justifyContent: "flex-end", gap: 10 }}>
+              <button type="submit" className="cc-btn cc-btn-primary" disabled={busy}>
+                {busy ? "Saving..." : "Save Member"}
+              </button>
             </div>
-          </div>
-
-          <div className="two-col even">
-            <div className="form-group">
-              <label className="form-label" htmlFor="ap-phone">
-                Phone Number
-              </label>
-              <input
-                id="ap-phone"
-                className="form-input tabular"
-                type="tel"
-                placeholder="+91 98200 00000"
-                value={phone}
-                onChange={(event) => setPhone(event.target.value)}
-              />
-            </div>
-            <div className="form-group">
-              <label className="form-label" htmlFor="ap-role">
-                Access Role
-              </label>
-              <select
-                id="ap-role"
-                className="form-select full"
-                value={role}
-                onChange={(event) => setRole(event.target.value)}
-              >
-                <option value="Authorised Caregiver">Authorised Caregiver</option>
-                <option value="Family Member (Backup)">Family Member (Backup)</option>
-                <option value="Backup Helper">Backup Helper</option>
-              </select>
-            </div>
-          </div>
-
-          {error && (
-            <div className="panel-alert" role="alert" style={{ marginBottom: 14 }}>
-              <p className="alert-body">{error}</p>
-            </div>
-          )}
-
-          <div className="btn-row">
-            <button
-              type="button"
-              className="btn btn-secondary"
-              onClick={() => {
-                setShowForm(false);
-                setError("");
-              }}
-            >
-              Cancel
-            </button>
-            <button type="submit" className="btn btn-primary" disabled={busy}>
-              {busy ? "Saving..." : "Save Trusted Person"}
-            </button>
           </div>
         </form>
       )}
 
-      {filteredPeople.length === 0 ? (
-        <div className="panel empty-state">
-          <p style={{ margin: 0 }}>
-            {normalizedQuery
-              ? `No authorised people match "${searchQuery.trim()}".`
-              : "No authorised people added yet."}
-          </p>
-          {normalizedQuery && (
-            <div className="empty-state-action">
-              <button
-                type="button"
-                className="btn-outline-sm"
-                onClick={() => setSearchQuery("")}
-              >
-                Clear search
-              </button>
-            </div>
-          )}
-        </div>
+      {filtered.length === 0 ? (
+        <p style={{ margin: 0, color: "var(--ink-muted)" }}>No matching members found.</p>
       ) : (
-        <div className="person-grid">
-          {filteredPeople.map((person) => (
-            <article key={person.id} className="person-card">
-              <div className="person-top">
-                <div className={`avatar avatar-circle ${person.primary ? "avatar-solid" : ""}`}>
-                  {person.initials}
-                </div>
-                <div className="person-info">
+        <div>
+          {filtered.map((person) => (
+            <div key={person.id} className="cc-list-row">
+              <div style={{ display: "flex", alignItems: "center", gap: 12, minWidth: 0 }}>
+                <div className="cc-avatar">{person.initials || person.name?.slice(0, 2).toUpperCase()}</div>
+                <div style={{ minWidth: 0 }}>
                   <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-                    <p className="row-title">{person.name}</p>
-                    {person.primary && <span className="badge badge-blue">Primary</span>}
+                    <p style={{ margin: 0, fontWeight: 700 }}>{person.name}</p>
+                    {person.primary && (
+                      <span className="cc-badge cc-badge-ok">
+                        <IconShield size={12} />
+                        <span>Primary</span>
+                      </span>
+                    )}
                   </div>
-                  <p className="row-meta">
+                  <p style={{ margin: "2px 0 0", fontSize: "0.86rem", color: "var(--ink-secondary)" }}>
                     {person.relation} · {person.role}
                   </p>
-                  <p className="row-meta tabular" style={{ color: "var(--ink-900)", fontWeight: 600 }}>
+                  <p style={{ margin: "2px 0 0", fontSize: "0.82rem", color: "var(--ink-muted)" }}>
                     {person.phone}
                   </p>
                 </div>
               </div>
 
-              <div className="permission-box">
-                <span style={{ color: "var(--ok-ink)", flexShrink: 0, marginTop: 1 }}>
-                  <IconShield size={16} />
-                </span>
-                <span>{person.permissions}</span>
-              </div>
-
-              <div style={{ display: "flex", gap: 8 }}>
+              <div style={{ display: "flex", alignItems: "center", gap: 8, flexShrink: 0 }}>
                 <a
-                  href={`tel:${String(person.phone || "").replace(/\s+/g, "")}`}
-                  className="btn btn-secondary btn-compact"
-                  style={{ flex: 1 }}
+                  href={`tel:${person.phone}`}
+                  className="cc-btn cc-btn-secondary cc-btn-sm"
+                  style={{ textDecoration: "none" }}
                 >
                   <IconPhone size={15} />
-                  <span>Call {String(person.name || "").split(" ")[0]}</span>
+                  <span>Call</span>
                 </a>
-
-                {canManage && !person.primary && onDeletePerson && (
+                {canManage && onDeletePerson && !person.primary && (
                   <button
                     type="button"
-                    className="btn btn-danger-soft btn-compact"
-                    onClick={() => {
-                      setDeleteError("");
-                      setPersonToDelete(person);
-                    }}
+                    className="cc-btn cc-btn-outline cc-btn-sm"
+                    onClick={() => setDeleteTarget(person)}
                     aria-label={`Remove ${person.name}`}
                   >
                     <IconTrash size={15} />
                   </button>
                 )}
               </div>
-            </article>
+            </div>
           ))}
         </div>
       )}
 
       <ConfirmModal
-        open={Boolean(personToDelete)}
-        title="Remove authorised person?"
-        message={
-          personToDelete
-            ? `${personToDelete.name} (${personToDelete.relation}) will no longer receive care requests or see updates for this circle.`
-            : ""
-        }
-        confirmLabel="Remove person"
-        cancelLabel="Keep contact"
-        tone="alert"
-        busy={deleteBusy}
-        onConfirm={handleConfirmDelete}
-        onCancel={() => setPersonToDelete(null)}
+        open={Boolean(deleteTarget)}
+        title="Remove Trusted Person"
+        message={`Are you sure you want to remove ${deleteTarget?.name} from your Care Circle?`}
+        confirmLabel="Remove"
+        danger
+        busy={deleting}
+        onConfirm={confirmDelete}
+        onCancel={() => setDeleteTarget(null)}
       />
-    </div>
-  );
-}
-
-export function MedicalSummaryCards({ medical }) {
-  const med = normalizeMedical(medical);
-  if (!med) return null;
-
-  const doctorPhone = med.doctor_phone || "";
-  const bloodGroup = med.blood_group || "—";
-  const primaryDoctor = med.primary_doctor || "Primary Doctor";
-  const clinicName = med.clinic_name || "";
-  const allergies = Array.isArray(med.allergies) ? med.allergies : [];
-  const conditions = Array.isArray(med.conditions) ? med.conditions : [];
-  const recentVisits = Array.isArray(med.recent_visits) ? med.recent_visits : [];
-
-  return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 18 }}>
-      <div className="two-col even">
-        <section className="panel">
-          <p className="section-label">Patient Snapshot</p>
-          <div className="info-grid" style={{ marginBottom: 12 }}>
-            <div className="stat-box">
-              <p className="stat-label">Blood Group</p>
-              <p className="stat-value">{bloodGroup}</p>
-            </div>
-            <div className="stat-box">
-              <p className="stat-label">Age / Weight</p>
-              <p className="stat-value tabular">
-                {med.age} yrs · {med.weight}
-              </p>
-            </div>
-          </div>
-          <div
-            className="stat-box"
-            style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap" }}
-          >
-            <div style={{ minWidth: 0 }}>
-              <p className="stat-label">Primary Doctor</p>
-              <p className="stat-value" style={{ fontSize: "0.98rem" }}>
-                {primaryDoctor}
-              </p>
-              {clinicName && <p className="item-note">{clinicName}</p>}
-            </div>
-            {doctorPhone && (
-              <a
-                href={`tel:${doctorPhone.replace(/\s+/g, "")}`}
-                className="btn btn-secondary btn-compact"
-              >
-                <IconPhone size={15} />
-                <span>Call</span>
-              </a>
-            )}
-          </div>
-        </section>
-
-        <section className="panel-alert" aria-label="Important allergies">
-          <div className="alert-title-row">
-            <IconAlert size={17} />
-            <span>Important Allergies</span>
-          </div>
-          {allergies.length === 0 ? (
-            <p className="alert-body">No known allergies recorded.</p>
-          ) : (
-            <ul style={{ margin: "8px 0 0", paddingLeft: 18, fontWeight: 600 }}>
-              {allergies.map((item) => (
-                <li key={item} style={{ marginBottom: 4 }}>
-                  {item}
-                </li>
-              ))}
-            </ul>
-          )}
-          <p className="alert-body" style={{ marginTop: 10, fontSize: "0.84rem" }}>
-            Always share this alert with doctors, clinics, or pharmacies before any new medicine is given.
-          </p>
-        </section>
-      </div>
-
-      <div className="two-col even">
-        <section className="panel-tight">
-          <div style={{ padding: "14px 18px", borderBottom: "1px solid var(--border)" }}>
-            <p className="section-label" style={{ margin: 0 }}>
-              Health Conditions
-            </p>
-          </div>
-          {conditions.length === 0 ? (
-            <div className="empty-state">No conditions recorded.</div>
-          ) : (
-            conditions.map((cond) => (
-              <div key={cond.name} className="list-item">
-                <div className="item-header">
-                  <p className="item-title">{cond.name}</p>
-                  {cond.since && <span className="badge badge-ok tabular">Since {cond.since}</span>}
-                </div>
-                {cond.note && <p className="item-sub">{cond.note}</p>}
-              </div>
-            ))
-          )}
-        </section>
-
-        <section className="panel-tight">
-          <div style={{ padding: "14px 18px", borderBottom: "1px solid var(--border)" }}>
-            <p className="section-label" style={{ margin: 0 }}>
-              Recent Visits
-            </p>
-          </div>
-          {recentVisits.length === 0 ? (
-            <div className="empty-state">No recent visits recorded.</div>
-          ) : (
-            recentVisits.map((visit) => (
-              <div key={`${visit.date}-${visit.place}`} className="list-item">
-                <div className="item-header">
-                  <p className="item-title">{visit.place}</p>
-                  {visit.date && <span className="badge badge-blue tabular">{visit.date}</span>}
-                </div>
-                {visit.summary && <p className="item-sub">{visit.summary}</p>}
-              </div>
-            ))
-          )}
-        </section>
-      </div>
-    </div>
+    </section>
   );
 }

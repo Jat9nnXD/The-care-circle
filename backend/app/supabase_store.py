@@ -8,6 +8,7 @@ down and sensitive medical data is never exposed to public client keys.
 from datetime import datetime, timedelta, timezone
 import hashlib
 import secrets
+import threading
 import uuid
 from typing import Any
 
@@ -142,6 +143,17 @@ class SupabaseStore:
         self.headers = headers
         self._fallback_mem: Any = None
         self.pending_migrations: set[str] = set()
+        self._thread_local = threading.local()
+
+    def _get_client(self) -> httpx.Client:
+        client = getattr(self._thread_local, "client", None)
+        if client is None or client.is_closed:
+            client = httpx.Client(
+                timeout=15.0,
+                limits=httpx.Limits(max_keepalive_connections=5, max_connections=10),
+            )
+            self._thread_local.client = client
+        return client
 
     def _get_fallback_mem(self) -> Any:
         if self._fallback_mem is None:
@@ -160,18 +172,18 @@ class SupabaseStore:
         params: dict[str, str] | None = None,
         json_body: dict[str, Any] | list[dict[str, Any]] | None = None,
     ) -> Any:
-        with httpx.Client(timeout=15.0) as client:
-            response = client.request(
-                method,
-                f"{self.base_url}/{table}",
-                headers=self.headers,
-                params=params,
-                json=json_body,
-            )
-            response.raise_for_status()
-            if not response.content:
-                return None
-            return response.json()
+        client = self._get_client()
+        response = client.request(
+            method,
+            f"{self.base_url}/{table}",
+            headers=self.headers,
+            params=params,
+            json=json_body,
+        )
+        response.raise_for_status()
+        if not response.content:
+            return None
+        return response.json()
 
     # ---------- Profiles ----------
     def list_profiles(self) -> list[Profile]:
@@ -937,8 +949,20 @@ class SupabaseStore:
                 med = next((m for m in meds if m.id == log.medication_id), None)
                 if med:
                     msg = f"{med.name} ({med.dosage}) scheduled at {med.schedule_time} has not been confirmed as taken."
-                    self.add_notification("caregiver", None, "urgent", f"Missed critical medicine: {med.name}", msg)
-                    self.add_notification("family", None, "urgent", f"Missed critical medicine: {med.name}", msg)
+                    self.add_notification(
+                        target_role="caregiver",
+                        request_id=None,
+                        severity="urgent",
+                        title=f"Missed critical medicine: {med.name}",
+                        message=msg,
+                    )
+                    self.add_notification(
+                        target_role="family",
+                        request_id=None,
+                        severity="urgent",
+                        title=f"Missed critical medicine: {med.name}",
+                        message=msg,
+                    )
             return missed
 
         newly_missed: list[MedicationLog] = []
@@ -965,8 +989,20 @@ class SupabaseStore:
                     log.caregiver_notified = True
                     newly_missed.append(log)
                     msg = f"{med.name} ({med.dosage}) scheduled at {med.schedule_time} has not been confirmed as taken."
-                    self.add_notification("caregiver", None, "urgent", f"Missed critical medicine: {med.name}", msg)
-                    self.add_notification("family", None, "urgent", f"Missed critical medicine: {med.name}", msg)
+                    self.add_notification(
+                        target_role="caregiver",
+                        request_id=None,
+                        severity="urgent",
+                        title=f"Missed critical medicine: {med.name}",
+                        message=msg,
+                    )
+                    self.add_notification(
+                        target_role="family",
+                        request_id=None,
+                        severity="urgent",
+                        title=f"Missed critical medicine: {med.name}",
+                        message=msg,
+                    )
         return newly_missed
 
     # ---------- Phase 2: Appointments ----------
@@ -1050,22 +1086,22 @@ class SupabaseStore:
                 self.pending_migrations.add("appointments")
                 appt = self._get_fallback_mem().create_appointment(payload)
                 self.add_notification(
-                    "family",
-                    None,
-                    "info",
-                    "New doctor appointment added",
-                    f"{appt.doctor_name} on {appt.appointment_date} at {appt.appointment_time}.",
+                    target_role="family",
+                    request_id=None,
+                    severity="info",
+                    title="New doctor appointment added",
+                    message=f"{appt.doctor_name} on {appt.appointment_date} at {appt.appointment_time}.",
                 )
                 return appt
             raise
         r = rows[0]
         appt = Appointment(**{**body, "created_at": str(r["created_at"]), "updated_at": str(r["updated_at"])})
         self.add_notification(
-            "family",
-            None,
-            "info",
-            "New doctor appointment added",
-            f"{appt.doctor_name} on {appt.appointment_date} at {appt.appointment_time}.",
+            target_role="family",
+            request_id=None,
+            severity="info",
+            title="New doctor appointment added",
+            message=f"{appt.doctor_name} on {appt.appointment_date} at {appt.appointment_time}.",
         )
         return appt
 
@@ -1126,6 +1162,16 @@ class SupabaseStore:
             if appt.status != "upcoming" or appt.reminder_sent:
                 continue
             if appt.appointment_date in (today_str, tomorrow_str):
+                when_label = "today" if appt.appointment_date == today_str else "tomorrow"
+                msg = f"Appointment with {appt.doctor_name} {when_label} ({appt.appointment_date}) at {appt.appointment_time}."
+                for role in ("older_adult", "family", "caregiver"):
+                    self.add_notification(
+                        target_role=role,  # type: ignore[arg-type]
+                        request_id=None,
+                        severity="warning",
+                        title="Upcoming doctor appointment",
+                        message=msg,
+                    )
                 if "appointments" in self.pending_migrations:
                     self._get_fallback_mem().check_appointment_reminders(patient_id=patient_id)
                 else:
@@ -1137,10 +1183,6 @@ class SupabaseStore:
                     )
                 appt.reminder_sent = True
                 reminded.append(appt)
-                when_label = "today" if appt.appointment_date == today_str else "tomorrow"
-                msg = f"Appointment with {appt.doctor_name} {when_label} ({appt.appointment_date}) at {appt.appointment_time}."
-                for role in ("older_adult", "family", "caregiver"):
-                    self.add_notification(role, None, "warning", "Upcoming doctor appointment", msg)  # type: ignore[arg-type]
         return reminded
 
     # ---------- Phone + OTP Authentication ----------
