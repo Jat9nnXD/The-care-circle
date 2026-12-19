@@ -1,7 +1,13 @@
 /* Complete API client for The Care Circle backend (FastAPI) */
 
-const DEFAULT_API_BASE = import.meta.env.DEV ? "http://localhost:8000" : "";
-const API_BASE = (import.meta.env.VITE_API_URL ?? DEFAULT_API_BASE).replace(/\/+$/, "");
+const DEFAULT_API_BASE = import.meta.env.DEV
+  ? "http://localhost:8000"
+  : "https://the-care-circle.onrender.com";
+const RAW_API_BASE = (import.meta.env.VITE_API_URL || "").trim().replace(/\/+$/, "");
+const API_BASE =
+  RAW_API_BASE && /^https?:\/\/[^/]+$/i.test(RAW_API_BASE)
+    ? RAW_API_BASE
+    : DEFAULT_API_BASE;
 const REQUEST_TIMEOUT_MS = 30000;
 let authToken = null;
 let onUnauthorizedHandler = null;
