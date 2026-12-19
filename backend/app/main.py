@@ -12,7 +12,7 @@ Interactive API test page (Swagger UI):
 from collections import defaultdict
 import time
 import httpx
-from fastapi import FastAPI, Header, HTTPException, Query, Request
+from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
@@ -236,6 +236,26 @@ def get_current_user(authorization: str | None = Header(default=None)) -> Profil
     return user
 
 
+def require_auth(authorization: str | None = Header(default=None)) -> Profile:
+    return get_current_user(authorization=authorization)
+
+
+def _ensure_patient_access(current_user: Profile, patient_id: str) -> None:
+    if current_user.role == "older_adult" and current_user.id != patient_id:
+        raise HTTPException(
+            status_code=403,
+            detail="You can only access your own medical and care records.",
+        )
+
+
+def _require_role(current_user: Profile, allowed_roles: tuple[str, ...]) -> None:
+    if current_user.role not in allowed_roles:
+        raise HTTPException(
+            status_code=403,
+            detail="Your role does not have permission for this action.",
+        )
+
+
 @app.post("/api/auth/logout", tags=["Auth"])
 def logout_user(authorization: str | None = Header(default=None)) -> dict[str, bool]:
     if authorization and authorization.lower().startswith("bearer "):
@@ -257,7 +277,11 @@ def list_profiles() -> list[Profile]:
     response_model=MedicalHistory,
     tags=["Medical History"],
 )
-def get_medical_history(patient_id: str) -> MedicalHistory:
+def get_medical_history(
+    patient_id: str,
+    current_user: Profile = Depends(require_auth),
+) -> MedicalHistory:
+    _ensure_patient_access(current_user, patient_id)
     history = store.get_medical_history(patient_id)
     if not history:
         raise HTTPException(status_code=404, detail="Medical history not found for this patient.")
@@ -270,7 +294,9 @@ def get_medical_history(patient_id: str) -> MedicalHistory:
     response_model=list[AuthorisedPerson],
     tags=["Authorised People"],
 )
-def list_authorised_people() -> list[AuthorisedPerson]:
+def list_authorised_people(
+    _current_user: Profile = Depends(require_auth),
+) -> list[AuthorisedPerson]:
     return store.list_authorised_people()
 
 
@@ -280,7 +306,11 @@ def list_authorised_people() -> list[AuthorisedPerson]:
     status_code=201,
     tags=["Authorised People"],
 )
-def add_authorised_person(payload: AuthorisedPersonCreate) -> AuthorisedPerson:
+def add_authorised_person(
+    payload: AuthorisedPersonCreate,
+    current_user: Profile = Depends(require_auth),
+) -> AuthorisedPerson:
+    _require_role(current_user, ("older_adult", "family"))
     return store.add_authorised_person(payload)
 
 
@@ -289,7 +319,11 @@ def add_authorised_person(payload: AuthorisedPersonCreate) -> AuthorisedPerson:
     response_model=AuthorisedPerson,
     tags=["Authorised People"],
 )
-def delete_authorised_person(person_id: str) -> AuthorisedPerson:
+def delete_authorised_person(
+    person_id: str,
+    current_user: Profile = Depends(require_auth),
+) -> AuthorisedPerson:
+    _require_role(current_user, ("older_adult", "family"))
     try:
         removed = store.remove_authorised_person(person_id)
     except ValueError as exc:
@@ -305,7 +339,11 @@ def delete_authorised_person(person_id: str) -> AuthorisedPerson:
     response_model=AnalyzeRequestResult,
     tags=["AI Assistant"],
 )
-async def analyze_help_request(payload: AnalyzeRequestInput, request: Request) -> AnalyzeRequestResult:
+async def analyze_help_request(
+    payload: AnalyzeRequestInput,
+    request: Request,
+    _current_user: Profile = Depends(require_auth),
+) -> AnalyzeRequestResult:
     """
     Understand an older adult's help request, detect missing information
     (destination / time), and return polite clarification questions.
@@ -319,12 +357,16 @@ async def analyze_help_request(payload: AnalyzeRequestInput, request: Request) -
 def list_requests(
     status: str | None = Query(default=None, description="Filter by status"),
     assigned_to: str | None = Query(default=None, description="Filter by caregiver name"),
+    _current_user: Profile = Depends(require_auth),
 ) -> list[CareRequest]:
     return store.list_requests(status=status, assigned_to=assigned_to)
 
 
 @app.get("/api/requests/{request_id}", response_model=CareRequest, tags=["Care Requests"])
-def get_request(request_id: str) -> CareRequest:
+def get_request(
+    request_id: str,
+    _current_user: Profile = Depends(require_auth),
+) -> CareRequest:
     task = store.get_request(request_id)
     if not task:
         raise HTTPException(status_code=404, detail="Care request not found.")
@@ -337,10 +379,14 @@ def get_request(request_id: str) -> CareRequest:
     status_code=201,
     tags=["Care Requests"],
 )
-def create_request(payload: CareRequestCreate) -> CareRequest:
+def create_request(
+    payload: CareRequestCreate,
+    current_user: Profile = Depends(require_auth),
+) -> CareRequest:
     """
     Create a care request only AFTER the older adult confirms the details.
     """
+    _ensure_patient_access(current_user, payload.patient_id)
     if not payload.confirmed_by_user:
         raise HTTPException(
             status_code=400,
@@ -356,7 +402,12 @@ def create_request(payload: CareRequestCreate) -> CareRequest:
     response_model=CareRequest,
     tags=["Care Requests"],
 )
-def assign_caregiver(request_id: str, payload: AssignCaregiverInput) -> CareRequest:
+def assign_caregiver(
+    request_id: str,
+    payload: AssignCaregiverInput,
+    current_user: Profile = Depends(require_auth),
+) -> CareRequest:
+    _require_role(current_user, ("family", "caregiver"))
     task = store.get_request(request_id)
     if not task:
         raise HTTPException(status_code=404, detail="Care request not found.")
@@ -398,7 +449,12 @@ def assign_caregiver(request_id: str, payload: AssignCaregiverInput) -> CareRequ
     response_model=CareRequest,
     tags=["Care Requests"],
 )
-def update_request_status(request_id: str, payload: UpdateStatusInput) -> CareRequest:
+def update_request_status(
+    request_id: str,
+    payload: UpdateStatusInput,
+    current_user: Profile = Depends(require_auth),
+) -> CareRequest:
+    _require_role(current_user, ("family", "caregiver"))
     task = store.get_request(request_id)
     if not task:
         raise HTTPException(status_code=404, detail="Care request not found.")
@@ -487,7 +543,11 @@ def update_request_status(request_id: str, payload: UpdateStatusInput) -> CareRe
     response_model=CareRequest,
     tags=["Escalation"],
 )
-def escalate_request(request_id: str, payload: EscalateInput) -> CareRequest:
+def escalate_request(
+    request_id: str,
+    payload: EscalateInput,
+    _current_user: Profile = Depends(require_auth),
+) -> CareRequest:
     task = store.get_request(request_id)
     if not task:
         raise HTTPException(status_code=404, detail="Care request not found.")
@@ -504,6 +564,7 @@ def escalate_request(request_id: str, payload: EscalateInput) -> CareRequest:
 )
 def check_escalations(
     timeout_minutes: int | None = Query(default=None, ge=0, le=1440),
+    _current_user: Profile = Depends(require_auth),
 ) -> list[CareRequest]:
     """Escalate any pending/assigned requests older than timeout_minutes."""
     return run_auto_escalation_check(store, timeout_minutes=timeout_minutes)
@@ -511,7 +572,7 @@ def check_escalations(
 
 # -------------------- Daily Check-Ins --------------------
 @app.get("/api/check-ins", response_model=list[CheckIn], tags=["Check-Ins"])
-def list_check_ins() -> list[CheckIn]:
+def list_check_ins(_current_user: Profile = Depends(require_auth)) -> list[CheckIn]:
     return store.list_check_ins()
 
 
@@ -521,7 +582,11 @@ def list_check_ins() -> list[CheckIn]:
     status_code=201,
     tags=["Check-Ins"],
 )
-def create_check_in(payload: CheckInCreate) -> CheckIn:
+def create_check_in(
+    payload: CheckInCreate,
+    current_user: Profile = Depends(require_auth),
+) -> CheckIn:
+    _ensure_patient_access(current_user, payload.patient_id)
     if not store.has_profile(payload.patient_id):
         raise HTTPException(status_code=404, detail="Patient profile not found.")
     return store.create_check_in(payload)
@@ -536,6 +601,7 @@ def create_check_in(payload: CheckInCreate) -> CheckIn:
 def list_notifications(
     role: UserRole | None = Query(default=None),
     unread_only: bool = Query(default=False),
+    _current_user: Profile = Depends(require_auth),
 ) -> list[NotificationItem]:
     return store.list_notifications(role=role, unread_only=unread_only)
 
@@ -547,6 +613,7 @@ def list_notifications(
 )
 def mark_all_notifications_read(
     role: UserRole | None = Query(default=None),
+    _current_user: Profile = Depends(require_auth),
 ) -> MarkAllReadResult:
     """Mark all unread notifications as read, optionally scoped to one role."""
     updated_count = store.mark_all_notifications_read(role=role)
@@ -558,7 +625,10 @@ def mark_all_notifications_read(
     response_model=NotificationItem,
     tags=["Notifications"],
 )
-def mark_notification_read(notification_id: str) -> NotificationItem:
+def mark_notification_read(
+    notification_id: str,
+    _current_user: Profile = Depends(require_auth),
+) -> NotificationItem:
     item = store.mark_notification_read(notification_id)
     if not item:
         raise HTTPException(status_code=404, detail="Notification not found.")
@@ -567,7 +637,7 @@ def mark_notification_read(notification_id: str) -> NotificationItem:
 
 # -------------------- Test Pharmacies & Orders --------------------
 @app.get("/api/pharmacies", response_model=list[Pharmacy], tags=["Pharmacies"])
-def list_pharmacies() -> list[Pharmacy]:
+def list_pharmacies(_current_user: Profile = Depends(require_auth)) -> list[Pharmacy]:
     """Return clearly labeled test partner pharmacies for demo orders."""
     return store.list_pharmacies()
 
@@ -580,6 +650,7 @@ def list_pharmacies() -> list[Pharmacy]:
 def list_pharmacy_orders(
     status: str | None = Query(default=None, description="Filter by order status"),
     patient_id: str | None = Query(default=None, description="Filter by patient ID"),
+    _current_user: Profile = Depends(require_auth),
 ) -> list[PharmacyOrder]:
     return store.list_pharmacy_orders(status=status, patient_id=patient_id)
 
@@ -590,8 +661,12 @@ def list_pharmacy_orders(
     status_code=201,
     tags=["Pharmacies"],
 )
-def create_pharmacy_order(payload: PharmacyOrderCreate) -> PharmacyOrder:
+def create_pharmacy_order(
+    payload: PharmacyOrderCreate,
+    current_user: Profile = Depends(require_auth),
+) -> PharmacyOrder:
     """Create a simulated test pharmacy order after explicit user confirmation."""
+    _ensure_patient_access(current_user, payload.patient_id)
     if not payload.confirmed_by_user:
         raise HTTPException(
             status_code=400,
@@ -618,6 +693,7 @@ def create_pharmacy_order(payload: PharmacyOrderCreate) -> PharmacyOrder:
 def update_pharmacy_order_status(
     order_id: str,
     payload: PharmacyOrderStatusUpdate,
+    _current_user: Profile = Depends(require_auth),
 ) -> PharmacyOrder:
     """Advance or cancel a test pharmacy order following valid status transitions."""
     try:
@@ -642,7 +718,9 @@ def update_pharmacy_order_status(
 def list_medications(
     patient_id: str = Query(default="older_adult"),
     log_date: str | None = Query(default=None),
+    current_user: Profile = Depends(require_auth),
 ) -> list[MedicationWithStatus]:
+    _ensure_patient_access(current_user, patient_id)
     return store.list_medications(patient_id=patient_id, log_date=log_date)
 
 
@@ -652,7 +730,11 @@ def list_medications(
     status_code=201,
     tags=["Medications"],
 )
-def create_medication(payload: MedicationCreate) -> Medication:
+def create_medication(
+    payload: MedicationCreate,
+    current_user: Profile = Depends(require_auth),
+) -> Medication:
+    _require_role(current_user, ("family", "caregiver"))
     if not store.has_profile(payload.patient_id):
         raise HTTPException(status_code=404, detail="Patient profile not found.")
     return store.create_medication(payload)
@@ -663,7 +745,12 @@ def create_medication(payload: MedicationCreate) -> Medication:
     response_model=Medication,
     tags=["Medications"],
 )
-def update_medication(med_id: str, payload: MedicationUpdate) -> Medication:
+def update_medication(
+    med_id: str,
+    payload: MedicationUpdate,
+    current_user: Profile = Depends(require_auth),
+) -> Medication:
+    _require_role(current_user, ("family", "caregiver"))
     updated = store.update_medication(med_id, payload)
     if not updated:
         raise HTTPException(status_code=404, detail="Medication not found.")
@@ -675,7 +762,11 @@ def update_medication(med_id: str, payload: MedicationUpdate) -> Medication:
     response_model=Medication,
     tags=["Medications"],
 )
-def delete_medication(med_id: str) -> Medication:
+def delete_medication(
+    med_id: str,
+    current_user: Profile = Depends(require_auth),
+) -> Medication:
+    _require_role(current_user, ("family", "caregiver"))
     removed = store.delete_medication(med_id)
     if not removed:
         raise HTTPException(status_code=404, detail="Medication not found.")
@@ -687,7 +778,11 @@ def delete_medication(med_id: str) -> Medication:
     response_model=MedicationLog,
     tags=["Medications"],
 )
-def log_medication(med_id: str, payload: MedicationLogCreate) -> MedicationLog:
+def log_medication(
+    med_id: str,
+    payload: MedicationLogCreate,
+    _current_user: Profile = Depends(require_auth),
+) -> MedicationLog:
     logged = store.log_medication(med_id, payload)
     if not logged:
         raise HTTPException(status_code=404, detail="Medication not found.")
@@ -702,7 +797,9 @@ def log_medication(med_id: str, payload: MedicationLogCreate) -> MedicationLog:
 def list_medication_logs(
     patient_id: str = Query(default="older_adult"),
     log_date: str | None = Query(default=None),
+    current_user: Profile = Depends(require_auth),
 ) -> list[MedicationLog]:
+    _ensure_patient_access(current_user, patient_id)
     return store.list_medication_logs(patient_id=patient_id, log_date=log_date)
 
 
@@ -713,7 +810,9 @@ def list_medication_logs(
 )
 def check_missed_medications(
     patient_id: str = Query(default="older_adult"),
+    current_user: Profile = Depends(require_auth),
 ) -> list[MedicationLog]:
+    _ensure_patient_access(current_user, patient_id)
     return store.check_missed_medications(patient_id=patient_id)
 
 
@@ -725,7 +824,9 @@ def check_missed_medications(
 )
 def list_appointments(
     patient_id: str = Query(default="older_adult"),
+    current_user: Profile = Depends(require_auth),
 ) -> list[Appointment]:
+    _ensure_patient_access(current_user, patient_id)
     return store.list_appointments(patient_id=patient_id)
 
 
@@ -735,7 +836,11 @@ def list_appointments(
     status_code=201,
     tags=["Appointments"],
 )
-def create_appointment(payload: AppointmentCreate) -> Appointment:
+def create_appointment(
+    payload: AppointmentCreate,
+    current_user: Profile = Depends(require_auth),
+) -> Appointment:
+    _ensure_patient_access(current_user, payload.patient_id)
     if not store.has_profile(payload.patient_id):
         raise HTTPException(status_code=404, detail="Patient profile not found.")
     return store.create_appointment(payload)
@@ -746,7 +851,11 @@ def create_appointment(payload: AppointmentCreate) -> Appointment:
     response_model=Appointment,
     tags=["Appointments"],
 )
-def update_appointment(appointment_id: str, payload: AppointmentUpdate) -> Appointment:
+def update_appointment(
+    appointment_id: str,
+    payload: AppointmentUpdate,
+    _current_user: Profile = Depends(require_auth),
+) -> Appointment:
     updated = store.update_appointment(appointment_id, payload)
     if not updated:
         raise HTTPException(status_code=404, detail="Appointment not found.")
@@ -758,7 +867,10 @@ def update_appointment(appointment_id: str, payload: AppointmentUpdate) -> Appoi
     response_model=Appointment,
     tags=["Appointments"],
 )
-def delete_appointment(appointment_id: str) -> Appointment:
+def delete_appointment(
+    appointment_id: str,
+    _current_user: Profile = Depends(require_auth),
+) -> Appointment:
     removed = store.delete_appointment(appointment_id)
     if not removed:
         raise HTTPException(status_code=404, detail="Appointment not found.")
@@ -772,7 +884,9 @@ def delete_appointment(appointment_id: str) -> Appointment:
 )
 def check_appointment_reminders(
     patient_id: str = Query(default="older_adult"),
+    current_user: Profile = Depends(require_auth),
 ) -> list[Appointment]:
+    _ensure_patient_access(current_user, patient_id)
     return store.check_appointment_reminders(patient_id=patient_id)
 
 
@@ -782,17 +896,27 @@ def check_appointment_reminders(
     response_model=AssistantChatResult,
     tags=["AI Assistant"],
 )
-async def assistant_chat(payload: AssistantChatInput, request: Request) -> AssistantChatResult:
+async def assistant_chat(
+    payload: AssistantChatInput,
+    request: Request,
+    current_user: Profile = Depends(require_auth),
+) -> AssistantChatResult:
     _check_rate_limit(request)
+    _ensure_patient_access(current_user, payload.patient_id)
     if not store.has_profile(payload.patient_id):
         raise HTTPException(status_code=404, detail="Patient profile not found.")
     return await chat_with_assistant(payload, store)
 
 
-# -------------------- Olostep Web Data API (Server-Side) --------------------
+# -------------------- Olostep Web Data API (Server-Side, Auth Required) --------------------
 @app.post("/api/olostep/scrapes", tags=["Olostep"])
-async def olostep_create_scrape(payload: OlostepScrapeRequest) -> dict[str, object]:
+async def olostep_create_scrape(
+    payload: OlostepScrapeRequest,
+    request: Request,
+    _current_user: Profile = Depends(require_auth),
+) -> dict[str, object]:
     """Create a synchronous Olostep scrape using the server-side OLOSTEP_API_KEY."""
+    _check_rate_limit(request)
     try:
         return await olostep_service.create_scrape(
             url_to_scrape=payload.url_to_scrape,
@@ -813,7 +937,10 @@ async def olostep_create_scrape(payload: OlostepScrapeRequest) -> dict[str, obje
 
 
 @app.get("/api/olostep/scrapes/{scrape_id}", tags=["Olostep"])
-async def olostep_get_scrape(scrape_id: str) -> dict[str, object]:
+async def olostep_get_scrape(
+    scrape_id: str,
+    _current_user: Profile = Depends(require_auth),
+) -> dict[str, object]:
     """Get an existing Olostep scrape by scrape_id."""
     try:
         return await olostep_service.get_scrape(scrape_id)
@@ -835,6 +962,7 @@ async def olostep_get_scrape(scrape_id: str) -> dict[str, object]:
 async def olostep_retrieve(
     retrieve_id: str = Query(..., min_length=1),
     formats: list[OlostepRetrieveFormat] | None = Query(default=None),
+    _current_user: Profile = Depends(require_auth),
 ) -> dict[str, object]:
     """Retrieve stored Olostep content by retrieve_id."""
     try:

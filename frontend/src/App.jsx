@@ -261,6 +261,7 @@ export default function App() {
   }, []);
 
   useEffect(() => {
+    if (!user) return undefined;
     const initialTimer = setTimeout(() => {
       syncAll({ quiet: true });
     }, 0);
@@ -283,7 +284,7 @@ export default function App() {
       clearInterval(interval);
       document.removeEventListener("visibilitychange", handleVisibilityChange);
     };
-  }, [syncAll]);
+  }, [syncAll, user]);
 
   function handleLogin(sessionOrProfile) {
     const loggedInUser = sessionOrProfile?.user || sessionOrProfile;
@@ -300,12 +301,6 @@ export default function App() {
     setActiveTab(DEFAULT_TAB[loggedInUser.role] || "home");
     setOlderAdultSubTab("home");
     syncAll({ quiet: true });
-  }
-
-  function handleSwitchUser(profile) {
-    setUser(profile);
-    setActiveTab(DEFAULT_TAB[profile.role] || "home");
-    setOlderAdultSubTab("home");
   }
 
   function handleLogout() {
@@ -772,7 +767,6 @@ export default function App() {
       navItems={navItems}
       activeTab={activeTab}
       onTabChange={handlePrimaryTabChange}
-      onSwitchUser={handleSwitchUser}
       onLogout={handleLogout}
       apiOnline={apiOnline}
       refreshing={refreshing}

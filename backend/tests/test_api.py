@@ -31,7 +31,17 @@ class CareCircleApiTests(unittest.TestCase):
         self.mem_store = CareCircleStore()
         self.store_patch = patch.object(main, "store", self.mem_store)
         self.store_patch.start()
-        self.client = TestClient(main.app)
+        self.family_token = self.mem_store.create_session("family")
+        self.oa_token = self.mem_store.create_session("older_adult")
+        self.client = TestClient(
+            main.app,
+            headers={"Authorization": f"Bearer {self.family_token}"},
+        )
+        self.anon_client = TestClient(main.app)
+        self.oa_client = TestClient(
+            main.app,
+            headers={"Authorization": f"Bearer {self.oa_token}"},
+        )
 
     def tearDown(self) -> None:
         self.store_patch.stop()
@@ -578,6 +588,39 @@ class CareCircleApiTests(unittest.TestCase):
         )
         self.assertEqual(r_login_verify.status_code, 200)
         self.assertEqual(r_login_verify.json()["user"]["name"], "Asha Mehta")
+
+    def test_auth_enforcement_and_role_guards(self) -> None:
+        # Unauthenticated access to sensitive medical, medication, and Olostep routes must fail with 401
+        self.assertEqual(self.anon_client.get("/api/medical-history/older_adult").status_code, 401)
+        self.assertEqual(self.anon_client.get("/api/medications").status_code, 401)
+        self.assertEqual(self.anon_client.get("/api/appointments").status_code, 401)
+        self.assertEqual(
+            self.anon_client.post(
+                "/api/olostep/scrapes",
+                json={"url_to_scrape": "https://example.com"},
+            ).status_code,
+            401,
+        )
+
+        # Older adult cannot add or delete prescribed medications (403 Forbidden)
+        self.assertEqual(
+            self.oa_client.delete("/api/medications/med-telmisartan").status_code,
+            403,
+        )
+        self.assertEqual(
+            self.oa_client.post(
+                "/api/medications",
+                json={
+                    "patient_id": "older_adult",
+                    "name": "Unauthorized Med",
+                    "dosage": "1 pill",
+                    "frequency": "Daily",
+                    "schedule_time": "09:00",
+                    "schedule_label": "Morning",
+                },
+            ).status_code,
+            403,
+        )
 
 
 if __name__ == "__main__":

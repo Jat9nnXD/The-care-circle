@@ -3,11 +3,9 @@ import {
   IconCareCross,
   IconLogOut,
   IconRefresh,
-  IconUserSwitch,
   IconWifiOff,
   IconX,
 } from "./Icons";
-import { PROFILES } from "../data/mockData";
 import { formatRelativeTime, formatTimeShort } from "../utils/format";
 
 function formatSyncLabel(lastSyncedAt) {
@@ -22,7 +20,6 @@ export default function AppShell({
   navItems,
   activeTab,
   onTabChange,
-  onSwitchUser,
   onLogout,
   apiOnline,
   refreshing,
@@ -99,35 +96,9 @@ export default function AppShell({
         </nav>
 
         <div className="sidebar-footer">
-          <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-            <p className="sidebar-mini-label">Switch Role</p>
-            <div className="role-switch-list">
-              {PROFILES.map((profile) => {
-                const isCurrent = profile.id === user.id;
-                const roleLabel = profile.role_label || profile.roleLabel || "";
-                return (
-                  <button
-                    key={profile.id}
-                    type="button"
-                    className={`role-switch-btn ${isCurrent ? "active" : ""}`}
-                    aria-pressed={isCurrent}
-                    onClick={() => onSwitchUser(profile)}
-                  >
-                    <span className="mini-avatar">{profile.initials}</span>
-                    <span
-                      style={{
-                        minWidth: 0,
-                        overflow: "hidden",
-                        textOverflow: "ellipsis",
-                        whiteSpace: "nowrap",
-                      }}
-                    >
-                      {profile.name} · {roleLabel.split(" ")[0]}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
+          <div className="row-card" style={{ padding: "10px 12px" }}>
+            <p className="row-title" style={{ margin: 0, fontSize: "0.9rem" }}>{user.name}</p>
+            <p className="field-note" style={{ margin: 0 }}>{userRoleLabel} · {user.phone}</p>
           </div>
 
           <button
@@ -192,57 +163,38 @@ export default function AppShell({
               onClick={() => setMobileMenuKey((prev) => (prev === currentMenuKey ? null : currentMenuKey))}
               aria-expanded={showMobileMenu}
               aria-controls="mobile-role-drawer"
-              aria-label={showMobileMenu ? "Close role switcher" : "Switch role"}
+              aria-label={showMobileMenu ? "Close account menu" : "Account menu"}
             >
-              {showMobileMenu ? <IconX size={15} /> : <IconUserSwitch size={15} />}
-              <span className="topbar-btn-label">Role</span>
+              {showMobileMenu ? <IconX size={15} /> : <IconLogOut size={15} />}
+              <span className="topbar-btn-label">Account</span>
             </button>
           </div>
         </header>
 
-        {/* Mobile Role Switcher Drawer */}
+        {/* Mobile Account Drawer */}
         {showMobileMenu && (
           <section
             id="mobile-role-drawer"
             className="panel mobile-drawer notice-enter"
-            aria-label="Switch active profile"
+            aria-label="Account session"
           >
             <div className="mobile-drawer-head">
               <p className="sidebar-mini-label" style={{ padding: 0 }}>
-                Switch Active Profile
+                Signed In Account
               </p>
               <button
                 type="button"
                 className="icon-close-btn"
                 onClick={() => setMobileMenuKey(null)}
-                aria-label="Close role switcher"
+                aria-label="Close account menu"
               >
                 <IconX size={16} />
               </button>
             </div>
 
-            <div className="role-switch-list">
-              {PROFILES.map((profile) => {
-                const isCurrent = profile.id === user.id;
-                const roleLabel = profile.role_label || profile.roleLabel || "";
-                return (
-                  <button
-                    key={profile.id}
-                    type="button"
-                    className={`role-switch-btn ${isCurrent ? "active" : ""}`}
-                    aria-pressed={isCurrent}
-                    onClick={() => {
-                      onSwitchUser(profile);
-                      setMobileMenuKey(null);
-                    }}
-                  >
-                    <span className="mini-avatar">{profile.initials}</span>
-                    <span>
-                      {profile.name} — {roleLabel}
-                    </span>
-                  </button>
-                );
-              })}
+            <div className="row-card" style={{ padding: "10px 12px" }}>
+              <p className="row-title" style={{ margin: 0 }}>{user.name}</p>
+              <p className="field-note" style={{ margin: 0 }}>{userRoleLabel} · {user.phone}</p>
             </div>
 
             <div
