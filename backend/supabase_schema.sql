@@ -102,3 +102,150 @@ revoke all on public.authorised_people from anon, authenticated;
 revoke all on public.care_requests from anon, authenticated;
 revoke all on public.check_ins from anon, authenticated;
 revoke all on public.notifications from anon, authenticated;
+
+create table if not exists public.pharmacies (
+  id text primary key,
+  name text not null,
+  area text not null,
+  phone text not null,
+  distance_label text not null,
+  hours_label text not null,
+  supports_delivery boolean not null default true,
+  is_test_partner boolean not null default true,
+  available_medicines jsonb not null default '[]'::jsonb,
+  created_at timestamptz not null default now()
+);
+
+create table if not exists public.pharmacy_orders (
+  id text primary key,
+  patient_id text not null references public.profiles(id) on delete cascade,
+  pharmacy_id text not null references public.pharmacies(id) on delete restrict,
+  pharmacy_name text not null,
+  medicines jsonb not null default '[]'::jsonb,
+  fulfillment text not null check (fulfillment in ('delivery', 'pickup')),
+  status text not null default 'sent' check (status in ('sent', 'confirmed', 'preparing', 'ready', 'delivered', 'cancelled')),
+  notes text not null default '',
+  is_test_order boolean not null default true,
+  status_note text not null default '',
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+create index if not exists idx_pharmacy_orders_pharmacy_id on public.pharmacy_orders(pharmacy_id);
+create index if not exists idx_pharmacy_orders_patient_id on public.pharmacy_orders(patient_id);
+create index if not exists idx_pharmacy_orders_status on public.pharmacy_orders(status);
+create index if not exists idx_pharmacy_orders_created_at on public.pharmacy_orders(created_at desc);
+
+alter table public.pharmacies enable row level security;
+alter table public.pharmacy_orders enable row level security;
+
+revoke all on public.pharmacies from anon, authenticated;
+revoke all on public.pharmacy_orders from anon, authenticated;
+
+grant select, insert, update, delete on table
+  public.profiles,
+  public.medical_histories,
+  public.authorised_people,
+  public.care_requests,
+  public.check_ins,
+  public.notifications,
+  public.pharmacies,
+  public.pharmacy_orders
+to service_role;
+
+-- Phase 2: Medications, Medication Logs, and Appointments
+create table if not exists public.medications (
+  id text primary key,
+  patient_id text not null references public.profiles(id) on delete cascade,
+  name text not null,
+  dosage text not null,
+  frequency text not null,
+  schedule_time text not null,
+  schedule_label text not null,
+  purpose text not null default '',
+  instructions text not null default '',
+  is_critical boolean not null default true,
+  prescribed_by text not null default '',
+  active boolean not null default true,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+create table if not exists public.medication_logs (
+  id text primary key,
+  medication_id text not null references public.medications(id) on delete cascade,
+  patient_id text not null references public.profiles(id) on delete cascade,
+  log_date text not null,
+  status text not null check (status in ('taken', 'missed', 'skipped')),
+  taken_at timestamptz,
+  confirmed_by text not null default 'Asha Mehta',
+  note text not null default '',
+  caregiver_notified boolean not null default false,
+  created_at timestamptz not null default now()
+);
+
+create table if not exists public.appointments (
+  id text primary key,
+  patient_id text not null references public.profiles(id) on delete cascade,
+  doctor_name text not null,
+  specialty text not null default '',
+  clinic_name text not null default '',
+  appointment_date text not null,
+  appointment_time text not null,
+  details text not null default '',
+  status text not null default 'upcoming' check (status in ('upcoming', 'completed', 'cancelled')),
+  reminder_sent boolean not null default false,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+create index if not exists idx_medications_patient_id on public.medications(patient_id);
+create index if not exists idx_medications_schedule_time on public.medications(schedule_time);
+create index if not exists idx_medication_logs_patient_date on public.medication_logs(patient_id, log_date desc);
+create index if not exists idx_medication_logs_med_date on public.medication_logs(medication_id, log_date);
+create index if not exists idx_appointments_patient_date on public.appointments(patient_id, appointment_date asc, appointment_time asc);
+
+alter table public.medications enable row level security;
+alter table public.medication_logs enable row level security;
+alter table public.appointments enable row level security;
+
+revoke all on public.medications from anon, authenticated;
+revoke all on public.medication_logs from anon, authenticated;
+revoke all on public.appointments from anon, authenticated;
+
+grant select, insert, update, delete on table
+  public.medications,
+  public.medication_logs,
+  public.appointments
+to service_role;
+
+-- Phone + OTP Authentication & Sessions
+create table if not exists public.otp_codes (
+  phone text primary key,
+  otp_hash text not null,
+  mode text not null check (mode in ('login', 'register')),
+  expires_at timestamptz not null,
+  attempts integer not null default 0,
+  created_at timestamptz not null default now()
+);
+
+create table if not exists public.user_sessions (
+  token text primary key,
+  user_id text not null references public.profiles(id) on delete cascade,
+  created_at timestamptz not null default now(),
+  expires_at timestamptz not null
+);
+
+create index if not exists idx_profiles_phone on public.profiles(phone);
+create index if not exists idx_user_sessions_user_id on public.user_sessions(user_id);
+
+alter table public.otp_codes enable row level security;
+alter table public.user_sessions enable row level security;
+
+revoke all on public.otp_codes from anon, authenticated;
+revoke all on public.user_sessions from anon, authenticated;
+
+grant select, insert, update, delete on table
+  public.otp_codes,
+  public.user_sessions
+to service_role;

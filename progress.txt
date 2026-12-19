@@ -1,0 +1,95 @@
+# The Care Circle — Ralph Progress Log
+
+## Codebase Patterns
+- Frontend uses React 19 + Vite 8 + `oxlint` in `frontend/`. Zero new npm packages; use `frontend/src/components/Icons.jsx` (uniform stroke SVGs, zero emojis) and neutral editorial CSS tokens in `frontend/src/index.css`.
+- Design direction: ultra-clean neutral editorial minimalist (`#fafaf9` canvas, `#ffffff` surface, `#f4f4f1` subtle tint, `#e6e5e0` hairline borders, `#1c1f23` charcoal ink, `#334e62` single muted slate accent, quiet semantic tones only for safety/status, generous whitespace, tabular numerals, `prefers-reduced-motion`).
+- Backend uses FastAPI + Pydantic v2 + `httpx` in `backend/venv` (Python 3.13). Always verify with `.\venv\Scripts\python.exe -W error -m compileall -q app`.
+- API uses snake_case field names (`preferred_time`, `assigned_to`, `status_note`, `doctor_phone`, `blood_group`, `primary_doctor`, `clinic_name`, `recent_visits`). Keep `mockData.js` and normalized frontend objects in snake_case to match verbatim.
+- `backend/.env` is excluded from git; local backend falls back cleanly to in-memory `CareCircleStore` (`backend/app/store.py`). Both `CareCircleStore` and `SupabaseStore` must preserve identical method signatures.
+- Never claim real Ola/Uber/Rapido booking or real pharmacy orders — keep simulated partner labels honest as Test / Demo.
+- `handlePlacePharmacyOrder` / `handleAdvancePharmacyOrder` preserve real HTTP errors (`if (error?.status) throw error`) while falling back cleanly to local demo state (`demo-order-*`) only on network/timeout errors.
+- Previous completed Ralph run (`ralph/pharmacy-test-integration`, US-001 to US-004) archived to `archive/2026-12-19-pharmacy-test-integration/`.
+---
+
+## 2026-12-19 - US-001
+- Rebuilt `frontend/index.html` with `theme-color` `#334e62` and clean description/title metadata.
+- Rebuilt `frontend/src/index.css` from scratch using neutral editorial minimalist tokens (`#fafaf9` canvas, `#ffffff` surface, `#f4f4f1` subtle tint, `#e6e5e0` hairline border, `#d4d2cb` strong border, `#1c1f23` / `#4f5760` / `#636b75` WCAG AA+ charcoal ink, `#334e62` single muted slate accent, quiet semantic tones `#2f6349`, `#825a18`, `#943b3b`), tabular numerals, restrained radii (`8px–12px`), `:focus-visible` rings, `44px+` touch targets, `prefers-reduced-motion`, plus all new US-002+ primitives (interactive `button.kpi-card` + `[aria-pressed="true"]`, `.timeline`, `.modal-backdrop`/`.modal-dialog`, `.search-wrap`/`.search-input`, `.toolbar-row`, `.collapse-toggle`, `.sync-meta`, `.empty-state-action`, `.filter-pill`, `.btn-ghost-sm`, `.sidebar-footer`) while preserving every class used by existing views, `PharmacyOrderPanel.jsx`, `PharmacyOrderList.jsx`, and `VoiceControls.jsx`.
+- Updated `frontend/src/utils/format.js` with `REQUEST_STATUS_META`, `ORDER_STATUS_META`, `getTimeGreeting`, `getTodayKey`, `formatTimeShort`, `formatRelativeTime`, `normalizeRequest`, and `normalizeMedical`.
+- Updated `frontend/src/data/mockData.js` to consistent snake_case matching `backend/app/models.py` while keeping `roleLabel` alongside `role_label` on `PROFILES` until `AppShell.jsx`/`LoginPage.jsx` are rebuilt in US-002.
+- Added uniform stroke SVG icons to `frontend/src/components/Icons.jsx`: `IconSearch`, `IconActivity`, `IconCheckAll`, `IconChevronDown`, `IconChevronUp`, `IconLogOut`, `IconWifiOff`, `IconSliders`, `IconCalendar`.
+- Files changed: `frontend/index.html`, `frontend/src/index.css`, `frontend/src/utils/format.js`, `frontend/src/data/mockData.js`, `frontend/src/components/Icons.jsx`, `prd.json`, `progress.txt`.
+- **Learnings for future iterations:**
+  - `AppShell.jsx` reads `user.roleLabel` — remove the duplicate `roleLabel` field only after US-002 migrates `AppShell.jsx` and `LoginPage.jsx` to `role_label` (or keep both harmlessly if needed).
+  - PowerShell 5.1 `Select-String` doesn't support JS `\u{...}` regex syntax; use `node -e` with `/\p{Extended_Pictographic}/gu` for reliable emoji checks.
+  - All existing JSX files already tolerate snake_case for `medical` and `requests` (`req.preferred_time || req.preferredTime`).
+  - Also added missing `.order-pharmacy-info` and `.order-pharmacy-name` styles that were referenced in `PharmacyOrderList.jsx` but previously unstyled.
+---
+
+## 2026-12-19 - US-002
+- Rebuilt `frontend/src/pages/LoginPage.jsx` from scratch with neutral editorial two-column picker (collapsing to single column on mobile), accessible `role="radiogroup"` / `role="radio"` / `aria-checked` supporting Arrow/Home/End keyboard navigation with roving `tabIndex`, crisp brand mark, zero-emoji value props, primary CTA (`Open [Role] Workspace`), and honest demo switcher disclaimer.
+- Rebuilt `frontend/src/components/AppShell.jsx` from scratch with slim desktop sidebar, hairline left active nav indicator, nav badges, compact 1-click role switcher, `Sign Out` button (`IconLogOut`), topbar with page title/subtitle, `lastSyncedAt` relative timestamp (`Synced just now` / `Not synced yet`), `Live API` / `Local Demo` pill (`IconWifiOff` when offline), Refresh button, mobile bottom navigation (max 5 tabs), and accessible mobile role switcher drawer (`aria-expanded`, `aria-controls`, Escape & X close, mobile Sign Out).
+- Rebuilt `frontend/src/components/shared.jsx` from scratch exporting `KpiCard`, `ActivityTimeline` (merged requests/check-ins/pharmacy orders/notifications sorted newest-first with safe timestamp parsing), `ConfirmModal` (rendered via `createPortal` to `document.body`, `role="dialog"`, `aria-modal="true"`, Escape/backdrop close, focus management & restoration), `NotificationsPanel` (unread dot, severity pill, relative time, `Read` + `Mark all read`), `MedicalSummaryCards` (`normalizeMedical`), and `AuthorisedPeopleSection` (live search, clear button, validated add form, `ConfirmModal` delete guard).
+- Minor targeted `frontend/src/index.css` polish: active sidebar left hairline indicator, notification unread dot/header styles, mobile drawer styles, higher-specificity `.btn-outline-sm.mobile-role-select` hide rule on desktop, and compact icon-only Refresh/Role topbar buttons below `640px`.
+- Files changed: `frontend/src/pages/LoginPage.jsx`, `frontend/src/components/AppShell.jsx`, `frontend/src/components/shared.jsx`, `frontend/src/index.css`, `prd.json`, `progress.txt`.
+- **Learnings for future iterations:**
+  - `.view-enter` applies `animation: calmFadeUp ... both` ending with `transform: translateY(0)`, which establishes a containing block for `position: fixed` descendants. Always render modals/dialogs with `createPortal(..., document.body)` so backdrops cover the full viewport.
+  - `.btn-outline-sm` sets `display: inline-flex` later in `index.css`; responsive hide overrides on buttons using `.btn-outline-sm` must match specificity (`.btn-outline-sm.mobile-role-select`).
+  - On `< 640px` mobile viewports, hide text labels inside topbar utility buttons (`.topbar-btn-label`) so page titles remain legible next to the connection pill.
+  - Promote `createPortal` modal pattern and topbar mobile label hiding if building any future overlays or header buttons.
+---
+
+## 2026-12-19 - US-003
+- Rebuilt `frontend/src/components/OlderAdultView.jsx` from scratch with calm neutral editorial layout reusing `KpiCard`, `ActivityTimeline`, `NotificationsPanel`, `MedicalSummaryCards`, `AuthorisedPeopleSection`, `PharmacyOrderPanel`, `PharmacyOrderList`, `VoiceMicButton`, and `ReadAloudButton`.
+- Added `getTimeGreeting()` greeting, 4 clickable `KpiCard`s (`Active Requests` -> `help`, `Daily Check-In` -> scrolls/focuses `#oa-checkin`, `Medicines Taken` -> switches to `medical` and scrolls/focuses `#oa-daily-meds`, `Trusted People` -> `people`), unified `ActivityTimeline`, and `NotificationsPanel` (accepting optional `onMarkAllNotificationsRead` for US-005).
+- Built Daily Check-In (`id="oa-checkin"`) with inline success notice and error handling (`role="status"` / `role="alert"`).
+- Built Get Help 2-step AI Analyze + Voice + Clarification + ReadAloud + Confirmation flow with honest non-Ola/Uber/Rapido disclaimer, Medicines category shortcut to Test Pharmacy, and searchable/status-filterable Request History using `REQUEST_STATUS_META` pills with counts and `Clear filters` empty state.
+- Scoped daily medicine checklist in `localStorage` by `getTodayKey()` (`care_circle_taken_meds_YYYY-MM-DD`) so it resets fresh every calendar day; wrapped `PharmacyOrderPanel` in `#oa-pharmacy-panel` with auto-scroll and avoided duplicating `PharmacyOrderList`'s section label when orders exist.
+- Normalized all request and medical reads with `normalizeRequest` and `normalizeMedical` (zero camelCase fallback chains).
+- Files changed: `frontend/src/components/OlderAdultView.jsx`, `prd.json`, `progress.txt`.
+- **Learnings for future iterations:**
+  - `PharmacyOrderList.jsx` renders its own `<p className="section-label">Test Pharmacy Orders</p>` when `orders.length > 0`; avoid rendering a second heading above it.
+  - On tab switches to a lower section (`#oa-daily-meds`, `#oa-pharmacy-panel`), trigger `scrollIntoView` inside `requestAnimationFrame` with `scrollMarginTop: 84` so the sticky topbar never covers the target.
+  - Keep search input placeholders concise (`"Search requests or place..."`) so they do not clip on `390px` mobile viewports.
+  - Minor follow-up items spotted during US-003 browser QA (for US-005 / US-006): slight spacing between pharmacy name and Delivery line in `PharmacyOrderList.jsx`, `AuthorisedPeopleSection` heading level (`h2` vs `h1`), and shorter mobile placeholder in `AuthorisedPeopleSection`.
+---
+
+## 2026-12-19 - US-004
+- Rebuilt `frontend/src/components/FamilyView.jsx` from scratch using `KpiCard`, `ActivityTimeline`, `NotificationsPanel` (accepting optional `onMarkAllNotificationsRead` for US-005), `MedicalSummaryCards`, `AuthorisedPeopleSection`, and `PharmacyOrderList`.
+- Normalized all request and medical data via `normalizeRequest` and `normalizeMedical` (zero camelCase fallback chains, zero emojis, zero `window.confirm`/`alert`/`prompt`).
+- Overview tab: 4 clickable `KpiCard`s (`Needs Assignment` -> `requests`/`pending`, `Escalated Alerts` -> `requests`/`escalated`, `Active / Assigned` -> `requests`/`active`, `Asha’s Check-In` -> `alerts`), Action Queue with inline Caregiver Assignment `<select>` + `Escalate` button and status/error banners, unified `ActivityTimeline`, compact Daily Check-In snapshot card, recent `NotificationsPanel` (`slice(0, 5)` with `View all`), and configurable Escalation Check control (`2 min rule` default calling `onRunEscalationCheck(2)` vs `Immediate (Demo)` calling `onRunEscalationCheck(0)`).
+- Care Requests tab: live search (`Search requests or caregiver...`), 7 status filter pills with live counts using `REQUEST_STATUS_META` labels (`All`, `Active`, `Waiting`, `Assigned`, `In Progress`, `Escalated`, `Completed`), empty state with `Clear filters` button, and same Escalation Check control.
+- Alerts & Check-Ins tab: `NotificationsPanel` (ready for US-005 `onMarkAllNotificationsRead`) + searchable Check-In History with `Clear search` reset.
+- Medical & Pharmacy tab: `MedicalSummaryCards` + clean filter toolbar (`All`, `Active`, `Delivered` with live counts) directly above `PharmacyOrderList` (avoiding duplicate heading above `TEST PHARMACY ORDERS`).
+- Authorised People tab: `AuthorisedPeopleSection` with `canManage` (search + `ConfirmModal` delete guard).
+- Files changed: `frontend/src/components/FamilyView.jsx`, `prd.json`, `progress.txt`.
+- **Learnings for future iterations:**
+  - `AppShell.jsx` renders `<main key={\`${user.id}-${activeTab}\`}>`, which unmounts/remounts role view components on every tab change. Any cross-tab pre-filter (like KPI card -> pre-filtered `Care Requests`) must either live in `App.jsx` or use a handoff ref/variable (`pendingRequestFilter` read in `useState` initializer and cleared in `useEffect` on arrival).
+  - On the Medical & Pharmacy tab, `PharmacyOrderList.jsx` owns the uppercase `TEST PHARMACY ORDERS` label, so render only the filter toolbar (`All`, `Active`, `Delivered` + count) above it to avoid double headings.
+  - Still open for US-005: `PharmacyOrderList.jsx` spacing between `(Test Partner)` and the truck icon + `Delivery` label, plus wiring `onMarkAllNotificationsRead` in `App.jsx`.
+---
+
+## 2026-12-19 - US-005
+- Rebuilt `frontend/src/components/CaregiverView.jsx` from scratch using `KpiCard`, `ActivityTimeline`, `NotificationsPanel` (wired with `onMarkAllRead={onMarkAllNotificationsRead}`), and `PharmacyOrderList`, normalized via `normalizeRequest` and `normalizeMedical` (zero camelCase property fallbacks, zero emojis, zero window dialogs).
+  - Task Board tab: calm On-Duty Quick Reference strip (Asha's blood group, allergies, 1-tap `tel:` links for Primary Family & Primary Doctor), 4 clickable KPI cards (`Needs Reply`, `In Progress`, `Completed` expanding & scrolling to `#cg-completed-history`, `Pharmacy Orders` switching to `pharmacy` tab pre-filtered to `active` via module-scoped `pendingOrderFilter` handoff across `AppShell`'s keyed `<main>`), live search (`"Search tasks..."`) + 6 filter pills (`All Open`, `Needs Reply`, `In Progress`, `Urgent`, `Important`, `Normal`) with live counts + `Clear filters` empty state, Accept / Decline (inline optional reason + Confirm Decline / Cancel) / Mark Completed (optional note), collapsible Completed History (`aria-expanded`, `IconChevronDown`/`IconChevronUp`), and compact `ActivityTimeline`.
+  - Pharmacy Pickups tab: filter pills (`All`, `Active`, `Delivered` with live counts) above `PharmacyOrderList` with zero duplicate heading.
+  - Alerts tab: `NotificationsPanel` with `onMarkRead` and `onMarkAllRead={onMarkAllNotificationsRead}`.
+- Updated `frontend/src/App.jsx`: added `lastSyncedAt` state passed to `AppShell`, made 8-second polling visibility-aware (paused when `document.hidden`, immediate quiet `syncAll` on `visibilitychange`), added `handleMarkAllNotificationsRead(role)` wired to `OlderAdultView`, `FamilyView`, and `CaregiverView` (using `Promise.allSettled`, preserving real HTTP errors honestly, updating local state only on network failures), normalized initial/synced/local records via `normalizeRequest`/`normalizeMedical`, passed `onTabChange` to `CaregiverView`, and wrapped all mutation handlers (`handleAssignCaregiver`, `handleCaregiverAction`, `handleEscalateRequest`, `handleRunEscalationCheck`, `handleAddAuthorisedPerson`, `handleDeleteAuthorisedPerson`, `handleMarkNotificationRead`) with honest offline vs HTTP error handling.
+- Polished `frontend/src/index.css`: changed `.order-pharmacy-info` to `display: flex; flex-direction: column; gap: 5px;` and `.order-pharmacy-name` / `.order-fulfillment` to `display: flex` so pharmacy name and fulfillment line stack cleanly with proper spacing (fixes US-003/US-004 spacing note); also added `@media (max-width: 520px)` full-width rule for `.toolbar-row .search-wrap` after mobile QA spotted placeholder clipping next to `"Showing X of Y open"`.
+- Files changed: `frontend/src/components/CaregiverView.jsx`, `frontend/src/App.jsx`, `frontend/src/index.css`, `prd.json`, `progress.txt`.
+- **Learnings for future iterations:**
+  - Setting `display: inline-flex` on both `.order-pharmacy-name` and `.order-fulfillment` inside a block wrapper caused them to sit inline on wide screens with zero horizontal gap; making the wrapper a flex column keeps them stacked cleanly on every viewport.
+  - On narrow mobile viewports (`<= 520px`), letting `.toolbar-row .search-wrap` span `flex-basis: 100%` keeps search placeholders legible above the result count instead of clipping beside it.
+  - Verified `PharmacyOrderPanel.jsx` and `PharmacyOrderList.jsx` already have zero emojis and use clean neutral editorial tokens.
+---
+
+## 2026-12-19 - US-006
+- Completed comprehensive end-to-end audit and polish across frontend, backend, and live browser (`1440x900` desktop and `390x844` mobile).
+- Fixed false offline / `Local Demo` fallback on slow mutations: increased `REQUEST_TIMEOUT_MS` to `12000` in `frontend/src/api.js`, added `syncInFlightRef` deduplication in `frontend/src/App.jsx`, applied immediate state updates on mutation success, and moved `syncAll({ quiet: true })` outside mutation `try/catch` blocks.
+- Fixed mobile role switcher drawer opening off-screen when scrolled: made `.mobile-drawer` `position: fixed; top: 68px; left: 12px; right: 12px; z-index: 45;` in `frontend/src/index.css` and keyed `mobileMenuKey` by `${user.id}-${activeTab}` in `frontend/src/components/AppShell.jsx` so it closes automatically on role or tab change without `setState` in `useEffect`.
+- Fixed `Neha Mehta` initials (`"NS"` -> `"NM"`) in `backend/app/store.py` and `frontend/src/data/mockData.js`.
+- Saved full audit report to `tasks/audit-minimalist-dashboard.md`.
+- Verified: `npm run lint` (0 warnings, 0 errors), `npm run build` (passed), `compileall -W error` (passed), `tests/test_api.py` (12/12 passed), static emoji/dialog/secret/CSS scan (0 issues), and live browser re-verification (0 console errors, 0 HTTP >= 400 errors, 0 horizontal overflow).
+- **Learnings for future iterations:**
+  - Never `await syncAll()` inside the same `try/catch` block as a mutation that falls back to local demo state — a slow background poll will falsely trigger the offline fallback even when the mutation succeeded.
+  - Deriving `showMobileMenu = mobileMenuKey === \`${user.id}-${activeTab}\`` avoids `react(set-state-in-effect)` lint warnings while guaranteeing the drawer closes on every role/tab transition.
+---

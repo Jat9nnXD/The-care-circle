@@ -1,59 +1,830 @@
-import { useState } from "react";
-import Navbar from "./components/Navbar";
+import { useCallback, useEffect, useRef, useState } from "react";
+import AppShell from "./components/AppShell";
 import LoginPage from "./pages/LoginPage";
-import OlderAdultDashboard from "./pages/OlderAdultDashboard";
-import { INITIAL_AUTHORISED_PEOPLE, INITIAL_REQUESTS } from "./data/mockData";
+import OlderAdultView from "./components/OlderAdultView";
+import CaregiverDashboardView from "./components/CaregiverDashboardView";
+import CareMedicationView from "./components/CareMedicationView";
+import AppointmentsView from "./components/AppointmentsView";
+import TalkToCareCircleView from "./components/TalkToCareCircleView";
+import ProfileView from "./components/ProfileView";
+import EmergencyView from "./components/EmergencyView";
+import {
+  IconBell,
+  IconClipboard,
+  IconHome,
+  IconMic,
+  IconPeople,
+  IconPill,
+  IconUser,
+} from "./components/Icons";
+import {
+  addAuthorisedPerson,
+  analyzeCareRequest,
+  assignCaregiver,
+  checkAppointmentReminders,
+  checkMissedMedications,
+  createAppointment,
+  createCareRequest,
+  createCheckIn,
+  createMedication,
+  createPharmacyOrder,
+  deleteAppointment,
+  deleteAuthorisedPerson,
+  deleteMedication,
+  escalateCareRequest,
+  fetchAppointments,
+  fetchAuthorisedPeople,
+  fetchCheckIns,
+  fetchCurrentUser,
+  fetchMedicalHistory,
+  fetchMedicationLogs,
+  fetchMedications,
+  fetchNotifications,
+  fetchPharmacies,
+  fetchPharmacyOrders,
+  fetchProfiles,
+  fetchRequests,
+  logMedication,
+  logoutUser,
+  markAllNotificationsRead,
+  markNotificationRead,
+  runAutomationChecks,
+  runEscalationCheck,
+  sendAssistantChat,
+  setAuthToken,
+  triggerEmergencySos,
+  updateAppointment,
+  updateCareRequestStatus,
+  updatePharmacyOrderStatus,
+} from "./api";
+import {
+  INITIAL_AUTHORISED_PEOPLE,
+  INITIAL_REQUESTS,
+  MEDICAL_PROFILE,
+  MOCK_PHARMACIES,
+} from "./data/mockData";
+import { normalizeMedical, normalizeRequest } from "./utils/format";
+
+const NEXT_ORDER_STATUS = {
+  sent: "confirmed",
+  confirmed: "preparing",
+  preparing: "ready",
+  ready: "delivered",
+};
+
+function buildSimulationNote(nextStatus, fulfillment) {
+  switch (nextStatus) {
+    case "confirmed":
+      return "Test pharmacy confirmed your order.";
+    case "preparing":
+      return "Test pharmacy is preparing your medicines.";
+    case "ready":
+      return fulfillment === "pickup"
+        ? "Ready for caregiver pickup at the test pharmacy."
+        : "Ready for delivery from the test pharmacy.";
+    case "delivered":
+      return "Order marked delivered (demo — no real medicines delivered).";
+    default:
+      return "Order status updated (demo).";
+  }
+}
+
+function localAnalyzeFallback(payload) {
+  const text = (payload.text || "").trim();
+  const lower = text.toLowerCase();
+  const isTransport =
+    payload.preferred_category === "Transport" ||
+    lower.includes("auto") ||
+    lower.includes("hospital") ||
+    lower.includes("cab");
+  const missing = [];
+  const questions = [];
+  if (isTransport && !lower.includes("city hospital")) {
+    missing.push("destination");
+    questions.push("Which hospital or place would you like to go to?");
+  }
+  if (!/\b\d{1,2}(?::\d{2})?\s*(?:am|pm)\b/i.test(text)) {
+    missing.push("preferred_time");
+    questions.push("What time would you like help?");
+  }
+  return {
+    intent: isTransport ? "transport_assistance" : "general_help",
+    category: isTransport ? "Transport" : payload.preferred_category || "General Help",
+    description: text,
+    destination: lower.includes("city hospital") ? "City Hospital" : null,
+    preferred_time: null,
+    urgency: isTransport ? "Important" : "Normal",
+    missing_fields: missing,
+    clarification_questions: questions,
+    ready_to_confirm: missing.length === 0,
+    confirmation_summary: `Please confirm your ${isTransport ? "Transport" : "Help"} request before sending.`,
+    source: "fallback",
+    booking_disclaimer:
+      "Note: Care Circle coordinates help with your family and caregivers. It does not automatically book an Ola, Uber, or Rapido ride.",
+  };
+}
+
+const SESSION_AUTH_KEY = "care_circle_auth_session";
+
+function readStoredSession() {
+  try {
+    const raw = sessionStorage.getItem(SESSION_AUTH_KEY);
+    const parsed = raw ? JSON.parse(raw) : null;
+    if (parsed?.token && parsed?.user) {
+      setAuthToken(parsed.token);
+      return parsed;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
 
 export default function App() {
-  const [user, setUser] = useState(null);
-  const [requests, setRequests] = useState(INITIAL_REQUESTS);
-  const [authorisedPeople, setAuthorisedPeople] = useState(INITIAL_AUTHORISED_PEOPLE);
+  const initialSession = readStoredSession();
+  const [user, setUser] = useState(() => initialSession?.user || null);
+  const [activeTab, setActiveTab] = useState(() =>
+    initialSession?.user?.role === "older_adult" ? "home" : "dashboard"
+  );
+  const [subView, setSubView] = useState(null); // null | "appointments" | "emergency" | "medications"
+  const activePatientId = user?.role === "older_adult" ? user.id : "older_adult";
 
-  function handleCreateRequest(newTask) {
-    setRequests((prev) => [newTask, ...prev]);
+  const [apiOnline, setApiOnline] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [lastSyncedAt, setLastSyncedAt] = useState(null);
+
+  const [profiles, setProfiles] = useState([]);
+  const [medical, setMedical] = useState(() => normalizeMedical(MEDICAL_PROFILE));
+  const [requests, setRequests] = useState(() => INITIAL_REQUESTS.map(normalizeRequest));
+  const [authorisedPeople, setAuthorisedPeople] = useState(INITIAL_AUTHORISED_PEOPLE);
+  const [checkIns, setCheckIns] = useState([]);
+  const [notificationsByRole, setNotificationsByRole] = useState({
+    older_adult: [],
+    family: [],
+    caregiver: [],
+  });
+  const [pharmacies, setPharmacies] = useState(MOCK_PHARMACIES);
+  const [pharmacyOrders, setPharmacyOrders] = useState([]);
+  const [medications, setMedications] = useState([]);
+  const [medicationLogs, setMedicationLogs] = useState([]);
+  const [appointments, setAppointments] = useState([]);
+  const [browserNotifPerm, setBrowserNotifPerm] = useState(() =>
+    typeof window !== "undefined" && "Notification" in window
+      ? window.Notification.permission
+      : "unsupported"
+  );
+  const [updatingOrderId, setUpdatingOrderId] = useState(null);
+  const [pharmacyOrderErrors, setPharmacyOrderErrors] = useState({});
+  const [sosBusy, setSosBusy] = useState(false);
+  const [sosResult, setSosResult] = useState(null);
+  const [sosError, setSosError] = useState("");
+  const syncInFlightRef = useRef(null);
+  const lastAutoCheckRef = useRef(0);
+  const userRef = useRef(user);
+  useEffect(() => {
+    userRef.current = user;
+  }, [user]);
+
+  const syncAll = useCallback(async ({ quiet = false } = {}) => {
+    if (!userRef.current) return null;
+    if (syncInFlightRef.current) {
+      return syncInFlightRef.current;
+    }
+
+    if (!quiet) setRefreshing(true);
+    const run = (async () => {
+      try {
+        const [
+          profRes,
+          medRes,
+          reqRes,
+          peopleRes,
+          checkRes,
+          pharmRes,
+          orderRes,
+          medsRes,
+          medLogsRes,
+          apptRes,
+          nOld,
+          nFam,
+          nCare,
+        ] = await Promise.all([
+          fetchProfiles().catch(() => []),
+          fetchMedicalHistory(activePatientId),
+          fetchRequests(),
+          fetchAuthorisedPeople(),
+          fetchCheckIns(),
+          fetchPharmacies(),
+          fetchPharmacyOrders(),
+          fetchMedications(activePatientId),
+          fetchMedicationLogs(activePatientId),
+          fetchAppointments(activePatientId),
+          fetchNotifications("older_adult"),
+          fetchNotifications("family"),
+          fetchNotifications("caregiver"),
+        ]);
+
+        if (!userRef.current) return;
+        if (Array.isArray(profRes)) setProfiles(profRes);
+        setMedical(normalizeMedical(medRes));
+        setRequests(Array.isArray(reqRes) ? reqRes.map(normalizeRequest) : []);
+        setAuthorisedPeople(Array.isArray(peopleRes) ? peopleRes : []);
+        setCheckIns(Array.isArray(checkRes) ? checkRes : []);
+        if (Array.isArray(pharmRes) && pharmRes.length > 0) setPharmacies(pharmRes);
+        setPharmacyOrders(Array.isArray(orderRes) ? orderRes : []);
+        setMedications(Array.isArray(medsRes) ? medsRes : []);
+        setMedicationLogs(Array.isArray(medLogsRes) ? medLogsRes : []);
+        setAppointments(Array.isArray(apptRes) ? apptRes : []);
+        setNotificationsByRole({
+          older_adult: Array.isArray(nOld) ? nOld : [],
+          family: Array.isArray(nFam) ? nFam : [],
+          caregiver: Array.isArray(nCare) ? nCare : [],
+        });
+        setLastSyncedAt(new Date().toISOString());
+        setApiOnline(true);
+      } catch {
+        setApiOnline(false);
+      } finally {
+        syncInFlightRef.current = null;
+        if (!quiet) setRefreshing(false);
+      }
+    })();
+
+    syncInFlightRef.current = run;
+    return run;
+  }, [activePatientId]);
+
+  useEffect(() => {
+    if (!initialSession?.token) return;
+    fetchCurrentUser()
+      .then((verifiedUser) => {
+        setUser(verifiedUser);
+      })
+      .catch((err) => {
+        if (err?.status === 401) {
+          setAuthToken(null);
+          setUser(null);
+          try {
+            sessionStorage.removeItem(SESSION_AUTH_KEY);
+          } catch {
+            // Ignore storage errors
+          }
+        }
+      });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    if (!user) return undefined;
+
+    async function runAutoAndSync() {
+      const now = Date.now();
+      if (now - lastAutoCheckRef.current >= 25000) {
+        lastAutoCheckRef.current = now;
+        try {
+          await runAutomationChecks(activePatientId);
+        } catch {
+          // Non-fatal
+        }
+      }
+      await syncAll({ quiet: true });
+    }
+
+    const initialTimer = setTimeout(runAutoAndSync, 0);
+    const interval = setInterval(() => {
+      if (!document.hidden && userRef.current) runAutoAndSync();
+    }, 20000);
+
+    function handleVisibilityChange() {
+      if (!document.hidden) runAutoAndSync();
+    }
+
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+    return () => {
+      clearTimeout(initialTimer);
+      clearInterval(interval);
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+    };
+  }, [syncAll, user, activePatientId]);
+
+  function handleLogin(sessionOrProfile) {
+    const loggedInUser = sessionOrProfile?.user || sessionOrProfile;
+    const token = sessionOrProfile?.token || null;
+    if (token) {
+      setAuthToken(token);
+      try {
+        sessionStorage.setItem(SESSION_AUTH_KEY, JSON.stringify({ token, user: loggedInUser }));
+      } catch {
+        // Ignore storage quota errors
+      }
+    }
+    setUser(loggedInUser);
+    setActiveTab(loggedInUser.role === "older_adult" ? "home" : "dashboard");
+    setSubView(null);
+    syncAll({ quiet: true });
   }
 
-  function handleAddAuthorisedPerson(person) {
-    setAuthorisedPeople((prev) => [...prev, person]);
+  function handleLogout() {
+    logoutUser().catch(() => {});
+    setAuthToken(null);
+    setUser(null);
+    setSubView(null);
+    try {
+      sessionStorage.removeItem(SESSION_AUTH_KEY);
+    } catch {
+      // Ignore storage errors
+    }
+  }
+
+  /* ---------- Backend Action Handlers ---------- */
+  async function handleAnalyzeRequest(payload) {
+    try {
+      const result = await analyzeCareRequest(payload);
+      setApiOnline(true);
+      return result;
+    } catch (error) {
+      if (error?.status) throw error;
+      setApiOnline(false);
+      return localAnalyzeFallback(payload);
+    }
+  }
+
+  async function handleCreateRequest(payload) {
+    const scopedPayload = { ...payload, patient_id: activePatientId };
+    const created = normalizeRequest(await createCareRequest(scopedPayload));
+    setApiOnline(true);
+    setRequests((prev) => [created, ...prev.filter((item) => item.id !== created.id)]);
+    syncAll({ quiet: true });
+    return created;
+  }
+
+  async function handleAssignCaregiver(requestId, personId) {
+    const updated = normalizeRequest(await assignCaregiver(requestId, { person_id: personId }));
+    setApiOnline(true);
+    setRequests((prev) => prev.map((item) => (item.id === requestId ? updated : item)));
+    syncAll({ quiet: true });
+  }
+
+  async function handleCaregiverAction(requestId, payload) {
+    const updated = normalizeRequest(await updateCareRequestStatus(requestId, payload));
+    setApiOnline(true);
+    setRequests((prev) => prev.map((item) => (item.id === requestId ? updated : item)));
+    syncAll({ quiet: true });
+  }
+
+  async function handleEscalateRequest(requestId, reason) {
+    const updated = normalizeRequest(await escalateCareRequest(requestId, { reason }));
+    setApiOnline(true);
+    setRequests((prev) => prev.map((item) => (item.id === requestId ? updated : item)));
+    syncAll({ quiet: true });
+  }
+
+  async function handleRunEscalationCheck(timeoutMinutes = 2) {
+    const escalated = await runEscalationCheck(timeoutMinutes);
+    setApiOnline(true);
+    await syncAll({ quiet: true });
+    return escalated;
+  }
+
+  async function handleCreateCheckIn(payload) {
+    const scopedPayload = { ...payload, patient_id: activePatientId };
+    const created = await createCheckIn(scopedPayload);
+    setApiOnline(true);
+    setCheckIns((prev) => [created, ...prev.filter((item) => item.id !== created.id)]);
+    syncAll({ quiet: true });
+  }
+
+  async function handleMarkNotificationRead(notificationId) {
+    await markNotificationRead(notificationId);
+    setApiOnline(true);
+    setNotificationsByRole((prev) => {
+      const next = { ...prev };
+      for (const roleKey of Object.keys(next)) {
+        next[roleKey] = next[roleKey].map((n) =>
+          n.id === notificationId ? { ...n, read: true } : n
+        );
+      }
+      return next;
+    });
+    syncAll({ quiet: true });
+  }
+
+  async function handleMarkAllNotificationsRead(role) {
+    const unread = (notificationsByRole[role] || []).filter((n) => !n.read);
+    if (unread.length === 0) return;
+    await markAllNotificationsRead(role);
+    setApiOnline(true);
+    setNotificationsByRole((prev) => ({
+      ...prev,
+      [role]: (prev[role] || []).map((item) => ({ ...item, read: true })),
+    }));
+    syncAll({ quiet: true });
+  }
+
+  async function handleAddAuthorisedPerson(payload) {
+    const created = await addAuthorisedPerson(payload);
+    setApiOnline(true);
+    setAuthorisedPeople((prev) => [...prev, created]);
+    syncAll({ quiet: true });
+  }
+
+  async function handleDeleteAuthorisedPerson(personId) {
+    await deleteAuthorisedPerson(personId);
+    setApiOnline(true);
+    setAuthorisedPeople((prev) => prev.filter((item) => item.id !== personId));
+    syncAll({ quiet: true });
+  }
+
+  async function handlePlacePharmacyOrder(payload) {
+    const created = await createPharmacyOrder(payload);
+    setPharmacyOrders((prev) => [created, ...prev]);
+    setApiOnline(true);
+    syncAll({ quiet: true });
+    return { order: created, offlineFallback: false };
+  }
+
+  async function handleAdvancePharmacyOrder(order) {
+    const nextStatus = NEXT_ORDER_STATUS[order.status];
+    if (!nextStatus) return;
+    const note = buildSimulationNote(nextStatus, order.fulfillment);
+    setUpdatingOrderId(order.id);
+    setPharmacyOrderErrors((prev) => {
+      if (!prev[order.id]) return prev;
+      const next = { ...prev };
+      delete next[order.id];
+      return next;
+    });
+    try {
+      const updated = await updatePharmacyOrderStatus(order.id, { status: nextStatus, note });
+      setPharmacyOrders((prev) => prev.map((item) => (item.id === order.id ? updated : item)));
+      setApiOnline(true);
+      syncAll({ quiet: true });
+    } catch (error) {
+      setPharmacyOrderErrors((prev) => ({
+        ...prev,
+        [order.id]: error?.message || "Could not update order status.",
+      }));
+    } finally {
+      setUpdatingOrderId(null);
+    }
+  }
+
+  async function handleLogMedication(medId, payload) {
+    const logged = await logMedication(medId, payload);
+    setApiOnline(true);
+    await syncAll({ quiet: true });
+    return logged;
+  }
+
+  async function handleCreateMedication(payload) {
+    const created = await createMedication({ ...payload, patient_id: activePatientId });
+    setApiOnline(true);
+    await syncAll({ quiet: true });
+    return created;
+  }
+
+  async function handleDeleteMedication(medId) {
+    await deleteMedication(medId);
+    setApiOnline(true);
+    await syncAll({ quiet: true });
+  }
+
+  async function handleCheckMissedMedications() {
+    const missed = await checkMissedMedications(activePatientId);
+    setApiOnline(true);
+    await syncAll({ quiet: true });
+    return missed;
+  }
+
+  async function handleCreateAppointment(payload) {
+    const created = await createAppointment({ ...payload, patient_id: activePatientId });
+    setApiOnline(true);
+    await syncAll({ quiet: true });
+    return created;
+  }
+
+  async function handleUpdateAppointment(appointmentId, payload) {
+    const updated = await updateAppointment(appointmentId, payload);
+    setApiOnline(true);
+    await syncAll({ quiet: true });
+    return updated;
+  }
+
+  async function handleDeleteAppointment(appointmentId) {
+    await deleteAppointment(appointmentId);
+    setApiOnline(true);
+    await syncAll({ quiet: true });
+  }
+
+  async function handleCheckAppointmentReminders() {
+    const reminded = await checkAppointmentReminders(activePatientId);
+    setApiOnline(true);
+    await syncAll({ quiet: true });
+    return reminded;
+  }
+
+  async function handleSendAssistantChat(payload) {
+    const result = await sendAssistantChat({ ...payload, patient_id: activePatientId });
+    setApiOnline(true);
+    if (result?.escalated) {
+      syncAll({ quiet: true });
+    }
+    return result;
+  }
+
+  async function handleEnableBrowserNotifications() {
+    if (typeof window === "undefined" || !("Notification" in window)) return;
+    const perm = await window.Notification.requestPermission();
+    setBrowserNotifPerm(perm);
+    if (perm === "granted") {
+      new window.Notification("Care Circle Reminders Enabled", {
+        body: "You will receive browser alerts for due medications and appointments.",
+      });
+    }
+  }
+
+  async function handleTriggerSos(reasonText) {
+    setSosBusy(true);
+    setSosError("");
+    setSosResult(null);
+    try {
+      const req = await triggerEmergencySos(
+        activePatientId,
+        reasonText || `1-Tap Emergency SOS triggered by ${user?.name || "Senior Citizen"}.`
+      );
+      setSosResult(req);
+      await syncAll({ quiet: true });
+    } catch (err) {
+      setSosError(err?.message || "Could not send SOS alert. Please call 112 or 108 directly.");
+    } finally {
+      setSosBusy(false);
+    }
   }
 
   if (!user) {
-    return (
-      <div className="app-shell">
-        <LoginPage onLogin={setUser} />
-      </div>
-    );
+    return <LoginPage onLogin={handleLogin} />;
   }
 
-  return (
-    <div className="app-shell">
-      <Navbar user={user} onLogout={() => setUser(null)} />
+  const isSeniorMode = user.role === "older_adult";
+  const roleKey = user.role === "family" ? "family" : user.role === "caregiver" ? "caregiver" : "older_adult";
+  const roleNotifications = notificationsByRole[roleKey] || [];
 
-      {user.id === "older_adult" ? (
-        <OlderAdultDashboard
+  const pendingMedCount = medications.filter((m) => m.today_status !== "taken").length;
+  const unreadNotifCount = roleNotifications.filter((n) => !n.read).length;
+  const escalatedCount = requests.filter((r) => r.status === "escalated").length;
+  const activeTaskCount = requests.filter((r) => r.status !== "completed").length;
+
+  // Exact 5-tab navigation per mode
+  const navItems = isSeniorMode
+    ? [
+        { id: "home", label: "Home", shortLabel: "Home", title: "Care Circle", icon: IconHome },
+        {
+          id: "medicines",
+          label: "Medicines",
+          shortLabel: "Medicines",
+          title: "Medicines",
+          icon: IconPill,
+          badge: pendingMedCount,
+        },
+        {
+          id: "assistant",
+          label: "Care Assistant",
+          shortLabel: "Assistant",
+          title: "Care Assistant",
+          icon: IconMic,
+        },
+        {
+          id: "family",
+          label: "Family",
+          shortLabel: "Family",
+          title: "Family & Care Team",
+          icon: IconPeople,
+          badge: unreadNotifCount,
+        },
+        { id: "profile", label: "Profile", shortLabel: "Profile", title: "Profile", icon: IconUser },
+      ]
+    : [
+        {
+          id: "dashboard",
+          label: "Dashboard",
+          shortLabel: "Dashboard",
+          title: "Caregiver Dashboard",
+          icon: IconHome,
+        },
+        {
+          id: "members",
+          label: "Members",
+          shortLabel: "Members",
+          title: "Members & Profiles",
+          icon: IconPeople,
+        },
+        {
+          id: "activities",
+          label: "Activities",
+          shortLabel: "Activities",
+          title: "Care Activities",
+          icon: IconClipboard,
+          badge: activeTaskCount,
+        },
+        {
+          id: "alerts",
+          label: "Alerts",
+          shortLabel: "Alerts",
+          title: "Routine & Emergency Alerts",
+          icon: IconBell,
+          badge: unreadNotifCount + escalatedCount,
+          badgeAlert: escalatedCount > 0,
+        },
+        { id: "profile", label: "Profile", shortLabel: "Profile", title: "Profile", icon: IconUser },
+      ];
+
+  function handleTabChange(nextTab) {
+    setSubView(null);
+    setActiveTab(nextTab);
+  }
+
+  function handleAssistantNavigate(suggested) {
+    if (suggested === "appointments") {
+      setSubView("appointments");
+      return;
+    }
+    if (suggested === "medications") {
+      if (isSeniorMode) {
+        setActiveTab("medicines");
+        setSubView(null);
+      } else {
+        setSubView("medications");
+      }
+      return;
+    }
+    setSubView(null);
+    setActiveTab(isSeniorMode ? "home" : "dashboard");
+  }
+
+  const subViewTitle =
+    subView === "emergency"
+      ? "Emergency Assistance"
+      : subView === "appointments"
+        ? "Doctor Appointments"
+        : subView === "medications"
+          ? "Medicines"
+          : "";
+
+  return (
+    <AppShell
+      user={user}
+      navItems={navItems}
+      activeTab={activeTab}
+      titleOverride={subViewTitle}
+      onTabChange={handleTabChange}
+      onLogout={handleLogout}
+      onOpenEmergency={() => setSubView("emergency")}
+      apiOnline={apiOnline}
+      refreshing={refreshing}
+      lastSyncedAt={lastSyncedAt}
+      onRefresh={() => syncAll({ quiet: false })}
+    >
+      {/* Dedicated Sub-Views: Emergency SOS, Appointments, or Caregiver Medicines */}
+      {subView === "emergency" && (
+        <EmergencyView
           user={user}
+          medical={medical}
+          authorisedPeople={authorisedPeople}
+          sosBusy={sosBusy}
+          sosResult={sosResult}
+          sosError={sosError}
+          onTriggerSos={handleTriggerSos}
+          onBack={() => setSubView(null)}
+        />
+      )}
+
+      {subView === "appointments" && (
+        <AppointmentsView
+          appointments={appointments}
+          onCreateAppointment={handleCreateAppointment}
+          onUpdateAppointment={handleUpdateAppointment}
+          onDeleteAppointment={handleDeleteAppointment}
+          onCheckAppointmentReminders={handleCheckAppointmentReminders}
+        />
+      )}
+
+      {subView === "medications" && !isSeniorMode && (
+        <CareMedicationView
+          user={user}
+          medical={medical}
+          medications={medications}
+          medicationLogs={medicationLogs}
+          pharmacies={pharmacies}
+          pharmacyOrders={pharmacyOrders}
+          pharmacyOffline={!apiOnline}
+          updatingOrderId={updatingOrderId}
+          pharmacyOrderErrors={pharmacyOrderErrors}
+          onLogMedication={handleLogMedication}
+          onCreateMedication={handleCreateMedication}
+          onDeleteMedication={handleDeleteMedication}
+          onCheckMissedMedications={handleCheckMissedMedications}
+          onPlacePharmacyOrder={handlePlacePharmacyOrder}
+          onAdvancePharmacyOrder={handleAdvancePharmacyOrder}
+        />
+      )}
+
+      {/* SENIOR MODE SCREENS */}
+      {!subView && isSeniorMode && (activeTab === "home" || activeTab === "family") && (
+        <OlderAdultView
+          user={user}
+          section={activeTab}
+          medications={medications}
+          appointments={appointments}
           requests={requests}
           authorisedPeople={authorisedPeople}
+          checkIns={checkIns}
+          notifications={roleNotifications}
+          onTabChange={handleTabChange}
+          onOpenAppointments={() => setSubView("appointments")}
+          onOpenEmergency={() => setSubView("emergency")}
+          onLogMedication={handleLogMedication}
+          onAnalyzeRequest={handleAnalyzeRequest}
           onCreateRequest={handleCreateRequest}
-          onAddAuthorisedPerson={handleAddAuthorisedPerson}
+          onCreateCheckIn={handleCreateCheckIn}
+          onMarkNotificationRead={handleMarkNotificationRead}
+          onMarkAllNotificationsRead={() => handleMarkAllNotificationsRead("older_adult")}
         />
-      ) : (
-        <main className="page-content view-enter">
-          <section className="panel">
-            <span className="badge badge-blue">{user.roleLabel}</span>
-            <h1 className="page-heading" style={{ marginTop: 10 }}>
-              {user.name}
-            </h1>
-            <p className="page-lead" style={{ marginBottom: 18 }}>
-              {requests.length} care request{requests.length !== 1 ? "s" : ""} currently tracked.
-              The full Family Member and Caregiver screens are next once you approve the Older Adult layout.
-            </p>
-            <button type="button" className="btn btn-secondary" onClick={() => setUser(null)}>
-              Back to Profile Selection
-            </button>
-          </section>
-        </main>
       )}
-    </div>
+
+      {!subView && isSeniorMode && activeTab === "medicines" && (
+        <CareMedicationView
+          user={user}
+          medical={medical}
+          medications={medications}
+          medicationLogs={medicationLogs}
+          pharmacies={pharmacies}
+          pharmacyOrders={pharmacyOrders}
+          pharmacyOffline={!apiOnline}
+          updatingOrderId={updatingOrderId}
+          pharmacyOrderErrors={pharmacyOrderErrors}
+          onLogMedication={handleLogMedication}
+          onCreateMedication={handleCreateMedication}
+          onDeleteMedication={handleDeleteMedication}
+          onCheckMissedMedications={handleCheckMissedMedications}
+          onPlacePharmacyOrder={handlePlacePharmacyOrder}
+          onAdvancePharmacyOrder={handleAdvancePharmacyOrder}
+        />
+      )}
+
+      {!subView && isSeniorMode && activeTab === "assistant" && (
+        <TalkToCareCircleView
+          onSendAssistantChat={handleSendAssistantChat}
+          onNavigate={handleAssistantNavigate}
+          onOpenEmergency={() => setSubView("emergency")}
+        />
+      )}
+
+      {/* CAREGIVER MODE SCREENS */}
+      {!subView && !isSeniorMode && activeTab !== "profile" && (
+        <CaregiverDashboardView
+          user={user}
+          section={activeTab}
+          medical={medical}
+          profiles={profiles}
+          medications={medications}
+          appointments={appointments}
+          requests={requests}
+          authorisedPeople={authorisedPeople}
+          checkIns={checkIns}
+          notifications={roleNotifications}
+          pharmacies={pharmacies}
+          pharmacyOrders={pharmacyOrders}
+          updatingOrderId={updatingOrderId}
+          pharmacyOrderErrors={pharmacyOrderErrors}
+          onTabChange={handleTabChange}
+          onOpenMedications={() => setSubView("medications")}
+          onOpenAppointments={() => setSubView("appointments")}
+          onAssignCaregiver={handleAssignCaregiver}
+          onCaregiverAction={handleCaregiverAction}
+          onEscalateRequest={handleEscalateRequest}
+          onRunEscalationCheck={handleRunEscalationCheck}
+          onCheckMissedMedications={handleCheckMissedMedications}
+          onCheckAppointmentReminders={handleCheckAppointmentReminders}
+          onMarkNotificationRead={handleMarkNotificationRead}
+          onMarkAllNotificationsRead={() => handleMarkAllNotificationsRead(roleKey)}
+          onAddAuthorisedPerson={handleAddAuthorisedPerson}
+          onDeleteAuthorisedPerson={handleDeleteAuthorisedPerson}
+          onAdvancePharmacyOrder={handleAdvancePharmacyOrder}
+        />
+      )}
+
+      {/* SHARED PROFILE SCREEN */}
+      {!subView && activeTab === "profile" && (
+        <ProfileView
+          user={user}
+          medical={medical}
+          browserNotifPerm={browserNotifPerm}
+          onEnableBrowserNotifications={handleEnableBrowserNotifications}
+          onOpenEmergency={() => setSubView("emergency")}
+          onOpenAppointments={() => setSubView("appointments")}
+          onLogout={handleLogout}
+        />
+      )}
+    </AppShell>
   );
 }

@@ -1,0 +1,110 @@
+{
+  "project": "The Care Circle",
+  "branchName": "ralph/minimalist-dashboard-rebuild",
+  "description": "Rebuild all three role dashboards (Older Adult, Family, Caregiver), shared shell, and neutral editorial minimalist design system from scratch with actionable KPIs, search/filters, activity timeline, offline-safe sync, and a comprehensive end-to-end audit.",
+  "userStories": [
+    {
+      "id": "US-001",
+      "title": "Build minimalist editorial design system and data utilities",
+      "description": "As a developer, I want an ultra-clean neutral editorial CSS design system, crisp SVG icons, and normalized snake_case data/format utilities so all rebuilt dashboards share consistent aesthetics and clean data contracts.",
+      "acceptanceCriteria": [
+        "frontend/index.html uses theme-color #334e62 and clean metadata",
+        "frontend/src/index.css rebuilt with neutral editorial tokens (#fafaf9 canvas, #ffffff surface, #e6e5e0 hairline borders, #1c1f23 ink, #334e62 slate accent, muted semantic status tokens, generous whitespace, tabular numerals, WCAG AA contrast, focus-visible rings, prefers-reduced-motion, responsive layout)",
+        "Existing Test Pharmacy classes used by PharmacyOrderPanel.jsx and PharmacyOrderList.jsx remain cleanly styled under the new palette",
+        "frontend/src/utils/format.js provides REQUEST_STATUS_META, ORDER_STATUS_META, getTimeGreeting(), formatTimeShort(), formatRelativeTime(), getTodayKey(), normalizeRequest(), and normalizeMedical()",
+        "frontend/src/data/mockData.js uses consistent snake_case fields matching FastAPI Pydantic schema",
+        "frontend/src/components/Icons.jsx adds crisp stroke icons needed for search, timeline, mark-all-read, chevrons, and sign out with zero emojis",
+        "Typecheck passes (npm run lint and npm run build)"
+      ],
+      "priority": 1,
+      "passes": true,
+      "notes": "Rebuilt index.html, index.css (neutral editorial tokens + new US-002+ primitives + preserved pharmacy/voice/legacy classes), format.js (REQUEST_STATUS_META, ORDER_STATUS_META, getTimeGreeting, getTodayKey, formatTimeShort, formatRelativeTime, normalizeRequest, normalizeMedical), snake_case mockData.js (keeping roleLabel on PROFILES for current AppShell until US-002), and added 9 stroke SVG icons to Icons.jsx. Verified: oxlint 0 warnings/errors, vite build passed, EMOJI_COUNT=0."
+    },
+    {
+      "id": "US-002",
+      "title": "Rebuild AppShell, LoginPage, and shared minimalist components",
+      "description": "As any user, I want a calm editorial shell, accessible workspace switcher, actionable KPI cards, unified Activity Timeline, safe confirmation modal, and clean shared components.",
+      "acceptanceCriteria": [
+        "LoginPage.jsx rebuilt with neutral editorial two-column picker (responsive single column on mobile), accessible radiogroup/radio roles, and honest demo note",
+        "AppShell.jsx rebuilt with slim desktop sidebar, 1-click role switcher, Sign Out button, topbar showing page title + Live API/Local Demo pill + lastSyncedAt timestamp + Refresh button, mobile bottom nav (max 5 tabs), and mobile role switcher drawer",
+        "shared.jsx exports KpiCard (interactive button when onClick provided with aria-pressed), ActivityTimeline (merged chronological feed), ConfirmModal (accessible Escape/backdrop close dialog), NotificationsPanel (with Mark all read button), MedicalSummaryCards, and AuthorisedPeopleSection (search + ConfirmModal delete guard)",
+        "Typecheck passes (npm run lint and npm run build)",
+        "Verify in browser"
+      ],
+      "priority": 2,
+      "passes": true,
+      "notes": "Rebuilt LoginPage.jsx (neutral editorial two-column picker, radiogroup/radio keyboard arrow/Home/End nav, honest demo note), AppShell.jsx (slim sidebar with hairline active indicator, 1-click role switcher, Sign Out, topbar with Live API/Local Demo pill + IconWifiOff + lastSyncedAt + Refresh, mobile bottom nav max 5 tabs + accessible mobile role switcher drawer with Escape/close/Sign Out), and shared.jsx (KpiCard, ActivityTimeline, ConfirmModal via createPortal with Escape/backdrop/focus restoration, NotificationsPanel with Mark all read, MedicalSummaryCards, AuthorisedPeopleSection with search + ConfirmModal delete guard). Fixed desktop Role toggle specificity, ConfirmModal portal backdrop under .view-enter transform, and mobile topbar icon-only Refresh/Role buttons. Verified: oxlint 0 warnings/errors, vite build passed, EMOJI_COUNT=0, DIALOG_COUNT=0, browser desktop+mobile PASS."
+    },
+    {
+      "id": "US-003",
+      "title": "Rebuild Older Adult Dashboard from scratch",
+      "description": "As an older adult, I want a calm uncluttered dashboard with a time-aware greeting, clickable summary KPIs, easy Ask for Help (voice + AI clarification + confirmation), date-scoped medicine checklist, Test Pharmacy access, and a unified activity timeline.",
+      "acceptanceCriteria": [
+        "OlderAdultView.jsx rebuilt from scratch using KpiCard, ActivityTimeline, NotificationsPanel, MedicalSummaryCards, and AuthorisedPeopleSection",
+        "Greeting uses getTimeGreeting() based on local clock",
+        "4 clickable KPI cards navigate directly to Get Help, Daily Check-In, Daily Medicines, or Authorised People",
+        "Home view includes Quick Ask for Help card, Daily Check-In (I am fine / Check on me with honest feedback), and unified Activity Timeline",
+        "Get Help tab includes 2-step AI Analyze + Voice + Clarification + Confirmation flow (with non-Ola/Uber disclaimer) plus searchable/filterable Request History",
+        "Medical & Pharmacy tab scopes daily medicine checkboxes by getTodayKey() (localStorage key care_circle_taken_meds_YYYY-MM-DD) and keeps Order from Test Pharmacy, PharmacyOrderPanel, and PharmacyOrderList working end-to-end",
+        "Authorised People tab uses ConfirmModal before deleting a trusted person",
+        "Typecheck passes (npm run lint and npm run build)",
+        "Verify in browser"
+      ],
+      "priority": 3,
+      "passes": true,
+      "notes": "Rebuilt OlderAdultView.jsx from scratch with neutral editorial layout using KpiCard, ActivityTimeline, NotificationsPanel, MedicalSummaryCards, and AuthorisedPeopleSection. Uses getTimeGreeting(), 4 clickable KPI cards (Active Requests -> help, Daily Check-In -> #oa-checkin, Medicines Taken -> medical/#oa-daily-meds, Trusted People -> people), Quick Ask for Help card, Daily Check-In with inline success/error feedback, unified ActivityTimeline, NotificationsPanel (ready for optional onMarkAllNotificationsRead), 2-step AI Analyze + Voice + Clarification + ReadAloud + Confirmation with honest non-Ola/Uber/Rapido disclaimer, searchable & status-filterable Request History (REQUEST_STATUS_META pills with counts + Clear filters), date-scoped daily medicines checklist (care_circle_taken_meds_YYYY-MM-DD via getTodayKey()), Test Pharmacy panel + order tracking with auto-scroll, and AuthorisedPeopleSection with search + ConfirmModal delete guard. Zero camelCase fallback chains (normalizeRequest/normalizeMedical), zero emojis, zero window.confirm/alert. Verified: oxlint 0 warnings/errors, vite build passed, browser desktop+mobile PASS (0 console errors, 0 overflow)."
+    },
+    {
+      "id": "US-004",
+      "title": "Rebuild Family Coordination Dashboard from scratch",
+      "description": "As a family member, I want an actionable coordination dashboard with clickable KPI cards that pre-filter requests, live search and status filters, caregiver assignment, configurable escalation check, Test Pharmacy order tracking, and a unified activity timeline.",
+      "acceptanceCriteria": [
+        "FamilyView.jsx rebuilt from scratch using KpiCard, ActivityTimeline, NotificationsPanel, MedicalSummaryCards, and AuthorisedPeopleSection",
+        "Overview tab has 4 clickable KPI cards jumping to pre-filtered Care Requests or Alerts & Check-Ins",
+        "Action Queue supports inline Caregiver Assignment and Escalate with clear status/error banners",
+        "Escalation Check control supports choosing 2 min rule (default) vs Immediate (Demo) instead of silently hardcoding 0",
+        "Care Requests tab includes live search (title, destination, category, caregiver) + status filter pills using REQUEST_STATUS_META labels with counts + empty-state reset button",
+        "Alerts & Check-Ins tab has Mark all read and searchable Check-In history",
+        "Medical & Pharmacy tab shows MedicalSummaryCards and filterable PharmacyOrderList (All, Active, Delivered)",
+        "Authorised People tab uses ConfirmModal before deleting a trusted person",
+        "Typecheck passes (npm run lint and npm run build)",
+        "Verify in browser"
+      ],
+      "priority": 4,
+      "passes": true,
+      "notes": "Rebuilt FamilyView.jsx from scratch using KpiCard, ActivityTimeline, NotificationsPanel (accepting optional onMarkAllNotificationsRead), MedicalSummaryCards, AuthorisedPeopleSection, and PharmacyOrderList with normalizeRequest/normalizeMedical (zero camelCase fallback chains, zero emojis, zero window dialogs). Overview includes 4 clickable KPI cards that jump to pre-filtered Care Requests (pending, escalated, active) or Alerts & Check-Ins using a module-scoped pendingRequestFilter handoff across AppShell's keyed <main> remounts, Action Queue with inline Caregiver Assign + Escalate + feedback banners, unified ActivityTimeline, compact Daily Check-In card, recent NotificationsPanel, and configurable Escalation Check control (2 min rule default vs Immediate (Demo)). Care Requests includes live search + 7 REQUEST_STATUS_META filter pills with counts (All, Active, Waiting, Assigned, In Progress, Escalated, Completed) + Clear filters empty state. Alerts & Check-Ins includes NotificationsPanel + searchable Check-In History. Medical & Pharmacy includes MedicalSummaryCards + filter toolbar (All, Active, Delivered) over PharmacyOrderList without duplicating TEST PHARMACY ORDERS heading. Verified: oxlint 0 warnings/errors, vite build passed, browser desktop+mobile PASS (0 console/network errors, 0 overflow)."
+    },
+    {
+      "id": "US-005",
+      "title": "Rebuild Caregiver Task Board and wire App.jsx sync & offline parity",
+      "description": "As a caregiver, I want a focused minimalist task board with quick emergency info, searchable/filterable tasks, clear accept/decline/complete actions, and pharmacy pickup tracking backed by smart visibility-aware polling, lastSyncedAt, mark-all-read, and honest offline handling.",
+      "acceptanceCriteria": [
+        "CaregiverView.jsx rebuilt from scratch with On-Duty Quick Reference strip, 4 actionable KPI cards, live search + urgency/status filter pills, Accept / Decline (inline reason) / Mark Completed (optional note), collapsible Completed History, filterable Pharmacy Pickups tab, and Alerts tab with Mark all read",
+        "App.jsx tracks lastSyncedAt, pauses polling when document.hidden is true (resuming on visibilitychange), adds handleMarkAllNotificationsRead(role), normalizes API/mock data, preserves real HTTP 4xx/5xx errors while handling network failures honestly, and passes updated props cleanly",
+        "PharmacyOrderPanel.jsx and PharmacyOrderList.jsx render cleanly under the new neutral editorial design system with zero emojis",
+        "Typecheck passes (npm run lint and npm run build)",
+        "Verify in browser"
+      ],
+      "priority": 5,
+      "passes": true,
+      "notes": "Rebuilt CaregiverView.jsx from scratch with neutral editorial On-Duty Quick Reference strip (blood group, allergies, 1-tap tel links for Primary Family & Doctor), 4 clickable KPI cards (Needs Reply, In Progress, Completed -> expands & scrolls to Completed History, Pharmacy Orders -> switches to pharmacy tab pre-filtered to active via module-scoped pendingOrderFilter handoff), live search + 6 filter pills (All Open, Needs Reply, In Progress, Urgent, Important, Normal) with counts + Clear filters empty state, Accept / Decline (inline optional reason + Confirm Decline / Cancel) / Mark Completed (optional note), collapsible Completed History, compact ActivityTimeline, filterable Pharmacy Pickups tab (All, Active, Delivered) without duplicate heading, and Alerts tab wired with Mark all read. Updated App.jsx with lastSyncedAt passed to AppShell, visibility-aware 8s polling (pauses when document.hidden, resumes with quiet sync on visibilitychange), handleMarkAllNotificationsRead(role) wired to all three role views, normalizeRequest/normalizeMedical on initial/synced/local records, and honest offline/HTTP error handling across all mutation handlers. Fixed PharmacyOrderList spacing by changing .order-pharmacy-info to a flex column (pharmacy name cleanly above fulfillment line) and gave .toolbar-row .search-wrap full width on <=520px mobile so placeholders never clip. Verified: oxlint 0 warnings/errors, vite build passed, EMOJI_COUNT=0, DIALOG_COUNT=0, 0 camelCase property fallbacks, browser desktop+mobile PASS."
+    },
+    {
+      "id": "US-006",
+      "title": "Comprehensive dashboard audit and polish fixes",
+      "description": "As a product owner and hackathon judge, I want a thorough end-to-end audit covering functionality, minimalist visual polish, desktop/mobile responsiveness, accessibility/contrast, API/offline parity, and code hygiene with all discovered defects fixed and documented.",
+      "acceptanceCriteria": [
+        "Automated checks pass: npm run lint (0 errors, 0 warnings), npm run build, backend compileall (-W error), and FastAPI TestClient smoke tests",
+        "Static audit confirms zero emojis in UI source, zero window.confirm/window.alert, zero leftover broken CSS classes, consistent snake_case usage, and zero hardcoded secrets",
+        "Live browser audit verifies Login, Older Adult, Family, and Caregiver workflows end-to-end against live backend (http://localhost:8000)",
+        "Desktop (~1440px) and Mobile (~390px) viewports checked for horizontal overflow, wrapping, contrast, alignment, and zero console/network errors",
+        "All defects discovered during audit are fixed and re-verified",
+        "Audit report saved to tasks/audit-minimalist-dashboard.md",
+        "Typecheck passes and Verify in browser"
+      ],
+      "priority": 6,
+      "passes": true,
+      "notes": "Completed full-stack audit & polish: fixed false offline/Local Demo fallback on mutations (api.js 12s timeout + App.jsx syncInFlightRef deduplication + isolated syncAll after mutations), fixed mobile role drawer positioning when scrolled (position: fixed below sticky topbar + auto-close on role/tab change in AppShell.jsx), and fixed Neha Mehta initials (NS -> NM in store.py & mockData.js). Verified: oxlint 0 warnings/errors, vite build passed, backend compileall -W error passed, test_api.py 12/12 passed, live browser desktop+mobile PASS (0 console errors, 0 HTTP >= 400 errors, 0 horizontal overflow). Saved report to tasks/audit-minimalist-dashboard.md."
+    }
+  ]
+}
