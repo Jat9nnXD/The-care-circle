@@ -1,5 +1,6 @@
-import { useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
+  IconActivity,
   IconAlert,
   IconBag,
   IconBell,
@@ -11,49 +12,100 @@ import {
   IconMedical,
   IconPeople,
   IconPill,
+  IconSearch,
   IconSend,
   IconStore,
+  IconX,
 } from "./Icons";
 import PharmacyOrderPanel from "./PharmacyOrderPanel";
 import PharmacyOrderList from "./PharmacyOrderList";
 import { ReadAloudButton, VoiceMicButton } from "./VoiceControls";
 import {
+  ActivityTimeline,
   AuthorisedPeopleSection,
+  KpiCard,
   MedicalSummaryCards,
   NotificationsPanel,
 } from "./shared";
-import { formatTimeShort, REQUEST_STATUS_META } from "../utils/format";
+import {
+  formatRelativeTime,
+  formatTimeShort,
+  getTimeGreeting,
+  getTodayKey,
+  normalizeMedical,
+  normalizeRequest,
+  REQUEST_STATUS_META,
+} from "../utils/format";
 
 const QUICK_HELP_OPTIONS = [
-  { id: "Transport", label: "Auto / Transport", icon: IconCar, prompt: "I need an auto to go to the hospital." },
-  { id: "Medicines", label: "Medicines", icon: IconPill, prompt: "I need help getting my medicines." },
-  { id: "Groceries", label: "Groceries", icon: IconBag, prompt: "I need milk and vegetables from the shop." },
-  { id: "Home Help", label: "Home Help", icon: IconHome, prompt: "I need someone to help me at home." },
+  {
+    id: "Transport",
+    label: "Auto / Transport",
+    icon: IconCar,
+    prompt: "I need an auto to go to the hospital.",
+  },
+  {
+    id: "Medicines",
+    label: "Medicines",
+    icon: IconPill,
+    prompt: "I need help getting my medicines.",
+  },
+  {
+    id: "Groceries",
+    label: "Groceries",
+    icon: IconBag,
+    prompt: "I need milk and vegetables from the shop.",
+  },
+  {
+    id: "Home Help",
+    label: "Home Help",
+    icon: IconHome,
+    prompt: "I need someone to help me at home.",
+  },
 ];
+
+const STATUS_FILTER_KEYS = Object.keys(REQUEST_STATUS_META);
+
+const DEFAULT_BOOKING_DISCLAIMER =
+  "Note: The Care Circle coordinates help with your family and caregivers. It does not automatically book an Ola, Uber, or Rapido ride.";
+
+function readTakenMeds(storageKey) {
+  try {
+    const saved = localStorage.getItem(storageKey);
+    const parsed = saved ? JSON.parse(saved) : {};
+    return parsed && typeof parsed === "object" ? parsed : {};
+  } catch {
+    return {};
+  }
+}
 
 export default function OlderAdultView({
   user,
   activeTab,
   onTabChange,
   medical,
-  requests,
-  authorisedPeople,
-  checkIns,
-  notifications,
-  pharmacies,
-  pharmacyOrders,
-  pharmacyOffline,
-  updatingOrderId,
-  pharmacyOrderErrors,
+  requests = [],
+  authorisedPeople = [],
+  checkIns = [],
+  notifications = [],
+  pharmacies = [],
+  pharmacyOrders = [],
+  pharmacyOffline = false,
+  updatingOrderId = null,
+  pharmacyOrderErrors = {},
   onAnalyzeRequest,
   onCreateRequest,
   onCreateCheckIn,
   onMarkNotificationRead,
+  onMarkAllNotificationsRead,
   onAddAuthorisedPerson,
   onDeleteAuthorisedPerson,
   onPlacePharmacyOrder,
   onAdvancePharmacyOrder,
 }) {
+  const todayKey = getTodayKey();
+  const medStorageKey = `care_circle_taken_meds_${todayKey}`;
+
   const [selectedCategory, setSelectedCategory] = useState("Transport");
   const [requestText, setRequestText] = useState("");
   const [analysis, setAnalysis] = useState(null);
@@ -63,30 +115,106 @@ export default function OlderAdultView({
   const [submitting, setSubmitting] = useState(false);
   const [helpError, setHelpError] = useState("");
   const [helpSuccess, setHelpSuccess] = useState("");
+
+  const [historyQuery, setHistoryQuery] = useState("");
+  const [historyStatus, setHistoryStatus] = useState("all");
+
   const [showPharmacyPanel, setShowPharmacyPanel] = useState(false);
   const [checkInBusy, setCheckInBusy] = useState(false);
-  const [takenMeds, setTakenMeds] = useState(() => {
-    try {
-      const saved = localStorage.getItem("care_circle_taken_meds");
-      return saved ? JSON.parse(saved) : {};
-    } catch {
-      return {};
-    }
-  });
+  const [checkInError, setCheckInError] = useState("");
+  const [checkInNotice, setCheckInNotice] = useState("");
 
-  const activeRequests = requests.filter((r) => r.status !== "completed");
+  const [takenMeds, setTakenMeds] = useState(() => readTakenMeds(medStorageKey));
+  const focusTargetRef = useRef(null);
+
+  useEffect(() => {
+    if (activeTab !== "medical" || !focusTargetRef.current) {
+      return undefined;
+    }
+    const targetId = focusTargetRef.current;
+    focusTargetRef.current = null;
+    const rafId = requestAnimationFrame(() => {
+      const el = document.getElementById(targetId);
+      if (el) {
+        el.scrollIntoView({ behavior: "auto", block: "start" });
+        el.focus({ preventScroll: true });
+      }
+    });
+    return () => cancelAnimationFrame(rafId);
+  }, [activeTab]);
+
+  useEffect(() => {
+    if (activeTab !== "medical" || !showPharmacyPanel) {
+      return undefined;
+    }
+    const rafId = requestAnimationFrame(() => {
+      const el = document.getElementById("oa-pharmacy-panel");
+      if (el) {
+        el.scrollIntoView({ behavior: "smooth", block: "start" });
+        el.focus({ preventScroll: true });
+      }
+    });
+    return () => cancelAnimationFrame(rafId);
+  }, [activeTab, showPharmacyPanel]);
+
+  const normalizedMedical = useMemo(() => normalizeMedical(medical), [medical]);
+  const normalizedRequests = useMemo(
+    () => requests.map((req) => normalizeRequest(req)).filter(Boolean),
+    [requests]
+  );
+
+  const medicines = Array.isArray(normalizedMedical?.medicines)
+    ? normalizedMedical.medicines
+    : [];
+  const takenCount = medicines.filter((med) => Boolean(takenMeds[med.name])).length;
+
+  const activeRequests = useMemo(
+    () => normalizedRequests.filter((req) => req.status !== "completed"),
+    [normalizedRequests]
+  );
   const latestCheckIn = checkIns[0] || null;
   const activePharmacyCount = pharmacyOrders.filter(
-    (o) => o.status !== "delivered" && o.status !== "cancelled"
+    (order) => order.status !== "delivered" && order.status !== "cancelled"
   ).length;
-  const medicines = medical?.medicines || [];
-  const takenCount = medicines.filter((m) => takenMeds[m.name]).length;
+  const unreadNotifCount = notifications.filter((item) => !item.read).length;
+
+  const statusCounts = useMemo(() => {
+    const counts = { all: normalizedRequests.length };
+    for (const key of STATUS_FILTER_KEYS) {
+      counts[key] = 0;
+    }
+    for (const req of normalizedRequests) {
+      if (Object.hasOwn(counts, req.status)) {
+        counts[req.status] += 1;
+      }
+    }
+    return counts;
+  }, [normalizedRequests]);
+
+  const filteredRequests = useMemo(() => {
+    const q = historyQuery.trim().toLowerCase();
+    return normalizedRequests.filter((req) => {
+      if (historyStatus !== "all" && req.status !== historyStatus) {
+        return false;
+      }
+      if (!q) return true;
+      const haystack = [req.title, req.destination, req.category, req.assigned_to]
+        .filter(Boolean)
+        .join(" ")
+        .toLowerCase();
+      return haystack.includes(q);
+    });
+  }, [normalizedRequests, historyQuery, historyStatus]);
+
+  const firstName = (user?.name || "Asha").split(" ")[0];
+  const greeting = getTimeGreeting();
 
   function toggleMedTaken(medName) {
+    const activeKey = `care_circle_taken_meds_${getTodayKey()}`;
     setTakenMeds((prev) => {
       const next = { ...prev, [medName]: !prev[medName] };
       try {
-        localStorage.setItem("care_circle_taken_meds", JSON.stringify(next));
+        localStorage.setItem(activeKey, JSON.stringify(next));
       } catch {
         // Ignore storage quota issues.
       }
@@ -136,7 +264,7 @@ export default function OlderAdultView({
         patient_id: "older_adult",
         category: analysis.category,
         title: analysis.description || requestText.trim(),
-        details: `Requested by ${user.name} (${analysis.category}).`,
+        details: `Requested by ${user?.name || "Asha Mehta"} (${analysis.category}).`,
         destination: destination.trim(),
         preferred_time: preferredTime.trim(),
         urgency: analysis.urgency || "Normal",
@@ -147,7 +275,7 @@ export default function OlderAdultView({
       setDestination("");
       setPreferredTime("");
       setHelpSuccess(
-        "Your request has been sent to Rohan Mehta (Primary Family Member). Note: This coordinates help with family — it does not book Ola, Uber, or Rapido."
+        "Your request has been sent to Rohan Mehta (Primary Family Member). Note: This coordinates help with family — it does not automatically book Ola, Uber, or Rapido."
       );
     } catch (err) {
       setHelpError(err?.message || "Could not send request. Please try again.");
@@ -158,84 +286,126 @@ export default function OlderAdultView({
 
   async function handleCheckIn(state) {
     setCheckInBusy(true);
+    setCheckInError("");
+    setCheckInNotice("");
     try {
       await onCreateCheckIn({ patient_id: "older_adult", state });
+      setCheckInNotice(
+        state === "fine"
+          ? "Check-in saved — your family can see you are doing fine today."
+          : "Alert sent — your family has been asked to check on you."
+      );
+    } catch (err) {
+      setCheckInError(
+        err?.message || "Could not send your check-in right now. Please try again or call family."
+      );
     } finally {
       setCheckInBusy(false);
     }
   }
 
+  function jumpToCheckIn() {
+    const el = document.getElementById("oa-checkin");
+    if (el) {
+      el.scrollIntoView({ behavior: "smooth", block: "center" });
+      el.focus({ preventScroll: true });
+    }
+  }
+
+  function openDailyMedicines() {
+    focusTargetRef.current = "oa-daily-meds";
+    onTabChange("medical");
+  }
+
   function openPharmacyFlow() {
+    focusTargetRef.current = null;
     onTabChange("medical");
     setShowPharmacyPanel(true);
   }
 
-  /* ================= OVERVIEW TAB ================= */
+  function clearHistoryFilters() {
+    setHistoryQuery("");
+    setHistoryStatus("all");
+  }
+
+  /* ================= HOME TAB ================= */
   if (activeTab === "home") {
+    const checkInTone =
+      latestCheckIn?.state === "fine"
+        ? "ok"
+        : latestCheckIn?.state === "need_check"
+          ? "warn"
+          : undefined;
+    const checkInValue = latestCheckIn
+      ? latestCheckIn.state === "fine"
+        ? "Doing fine"
+        : "Check requested"
+      : "Not sent yet";
+    const checkInFoot = latestCheckIn
+      ? formatRelativeTime(latestCheckIn.created_at) || formatTimeShort(latestCheckIn.created_at)
+      : "Jump to daily check-in";
+
     return (
       <>
         <div>
-          <h1 className="page-heading">Good afternoon, {user.name.split(" ")[0]}</h1>
+          <h1 className="page-heading">
+            {greeting}, {firstName}
+          </h1>
           <p className="page-lead">
-            Ask for help, check today’s medicines, or see live updates from your family and caregiver.
+            Ask for help, check today’s medicines, or follow calm updates from your care circle.
           </p>
         </div>
 
-        <section className="kpi-grid" aria-label="Care summary">
-          <div className={`kpi-card ${activeRequests.length > 0 ? "is-warn" : "is-ok"}`}>
-            <div className="kpi-top">
-              <span>Active Requests</span>
-              <IconClock size={16} />
-            </div>
-            <p className="kpi-value tabular">{activeRequests.length}</p>
-            <p className="kpi-foot">{requests.length} total tracked</p>
-          </div>
+        <section className="kpi-grid" aria-label="Care summary shortcuts">
+          <KpiCard
+            label="Active Requests"
+            value={activeRequests.length}
+            foot={`${normalizedRequests.length} total tracked`}
+            icon={IconClock}
+            tone={activeRequests.length > 0 ? "warn" : "ok"}
+            onClick={() => onTabChange("help")}
+          />
 
-          <div className={`kpi-card ${latestCheckIn?.state === "fine" ? "is-ok" : latestCheckIn?.state === "need_check" ? "is-warn" : ""}`}>
-            <div className="kpi-top">
-              <span>Daily Check-In</span>
-              <IconCheck size={16} />
-            </div>
-            <p className="kpi-value small-text">
-              {latestCheckIn ? (latestCheckIn.state === "fine" ? "Doing fine" : "Check requested") : "Not sent yet"}
-            </p>
-            <p className="kpi-foot">
-              {latestCheckIn ? formatTimeShort(latestCheckIn.created_at) : "Tap below to update family"}
-            </p>
-          </div>
+          <KpiCard
+            label="Daily Check-In"
+            value={checkInValue}
+            foot={checkInFoot}
+            icon={IconCheck}
+            tone={checkInTone}
+            smallValue
+            onClick={jumpToCheckIn}
+          />
 
-          <div className="kpi-card">
-            <div className="kpi-top">
-              <span>Medicines Taken</span>
-              <IconPill size={16} />
-            </div>
-            <p className="kpi-value tabular">
-              {takenCount}/{medicines.length}
-            </p>
-            <p className="kpi-foot">
-              {activePharmacyCount > 0 ? `${activePharmacyCount} active test order` : "Today’s checklist"}
-            </p>
-          </div>
+          <KpiCard
+            label="Medicines Taken"
+            value={`${takenCount}/${medicines.length}`}
+            foot={
+              activePharmacyCount > 0
+                ? `${activePharmacyCount} active test order${activePharmacyCount === 1 ? "" : "s"}`
+                : "Today’s checklist"
+            }
+            icon={IconPill}
+            tone={medicines.length > 0 && takenCount === medicines.length ? "ok" : undefined}
+            onClick={openDailyMedicines}
+          />
 
-          <div className="kpi-card">
-            <div className="kpi-top">
-              <span>Trusted People</span>
-              <IconPeople size={16} />
-            </div>
-            <p className="kpi-value tabular">{authorisedPeople.length}</p>
-            <p className="kpi-foot">Authorised contacts</p>
-          </div>
+          <KpiCard
+            label="Trusted People"
+            value={authorisedPeople.length}
+            foot="Authorised contacts"
+            icon={IconPeople}
+            onClick={() => onTabChange("people")}
+          />
         </section>
 
         <div className="two-col">
-          <div style={{ display: "flex", flexDirection: "column", gap: 18 }}>
-            {/* Quick Ask for Help */}
+          <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
             <section className="panel-tint">
-              <div className="panel-header" style={{ marginBottom: 10 }}>
+              <div className="panel-header" style={{ marginBottom: 12 }}>
                 <div>
                   <h2 className="card-title">Need help with anything?</h2>
                   <p className="card-text">
-                    Speak or type a message — we will check missing details before sending.
+                    Speak or type a message — we check missing details before sending to your family.
                   </p>
                 </div>
                 <button
@@ -247,7 +417,7 @@ export default function OlderAdultView({
                 </button>
               </div>
 
-              <div className="chip-grid" style={{ marginBottom: 12 }}>
+              <div className="chip-grid" style={{ marginBottom: 14 }}>
                 {QUICK_HELP_OPTIONS.map((opt) => {
                   const Icon = opt.icon;
                   return (
@@ -258,6 +428,8 @@ export default function OlderAdultView({
                       onClick={() => {
                         setSelectedCategory(opt.id);
                         setRequestText(opt.prompt);
+                        setHelpError("");
+                        setHelpSuccess("");
                         onTabChange("help");
                       }}
                     >
@@ -268,66 +440,104 @@ export default function OlderAdultView({
                 })}
               </div>
 
-              <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
-                <button type="button" className="btn btn-primary btn-compact" onClick={() => onTabChange("help")}>
+              <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center" }}>
+                <button
+                  type="button"
+                  className="btn btn-primary btn-compact"
+                  onClick={() => onTabChange("help")}
+                >
                   <IconHelp size={16} />
                   <span>Ask for Help</span>
                 </button>
-                <button type="button" className="btn btn-secondary btn-compact" onClick={openPharmacyFlow}>
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-compact"
+                  onClick={openPharmacyFlow}
+                >
                   <IconStore size={16} />
                   <span>Order Medicines (Test)</span>
                 </button>
               </div>
             </section>
 
-            {/* Active Requests Snapshot */}
-            <section>
+            <section className="panel">
               <div className="section-header-row">
-                <p className="section-label">Recent Requests</p>
-                <button type="button" className="btn-ghost-sm" onClick={() => onTabChange("help")}>
-                  View all ({requests.length})
+                <p
+                  className="section-label"
+                  style={{ display: "inline-flex", alignItems: "center", gap: 6 }}
+                >
+                  <IconActivity size={14} />
+                  Recent Activity
+                </p>
+                <button
+                  type="button"
+                  className="btn-ghost-sm"
+                  onClick={() => onTabChange("help")}
+                >
+                  View requests ({normalizedRequests.length})
                 </button>
               </div>
-              <div className="panel-tight">
-                {requests.length === 0 ? (
-                  <div className="empty-state">No requests yet. Tap “Ask for Help” whenever you need assistance.</div>
-                ) : (
-                  requests.slice(0, 4).map((req) => {
-                    const meta = REQUEST_STATUS_META[req.status] || REQUEST_STATUS_META.pending;
-                    return (
-                      <div key={req.id} className="list-item">
-                        <div className="item-header">
-                          <p className="item-title">{req.title}</p>
-                          <span className={`badge ${meta.cls}`}>{meta.label}</span>
-                        </div>
-                        <p className="item-sub tabular">
-                          {req.destination} · {req.preferred_time || req.preferredTime} · {req.assigned_to || req.assignedTo}
-                        </p>
-                        <p className="item-note">{req.status_note || req.statusNote}</p>
-                      </div>
-                    );
-                  })
-                )}
-              </div>
+
+              <ActivityTimeline
+                requests={normalizedRequests}
+                checkIns={checkIns}
+                pharmacyOrders={pharmacyOrders}
+                notifications={notifications}
+                limit={7}
+                emptyText="No recent activity yet. Requests, check-ins, and updates will appear here."
+              />
             </section>
           </div>
 
-          <div style={{ display: "flex", flexDirection: "column", gap: 18 }}>
-            {/* Daily Check-In */}
-            <section className="panel">
+          <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
+            <section
+              id="oa-checkin"
+              tabIndex={-1}
+              className="panel"
+              style={{ scrollMarginTop: 84 }}
+              aria-label="Daily Check-In"
+            >
               <p className="section-label">Daily Check-In</p>
-              <h3 className="card-title">How are you feeling today?</h3>
+              <h2 className="card-title">How are you feeling today?</h2>
               <p className="card-text" style={{ marginBottom: 14 }}>
-                Send a quick update straight to Rohan’s Family dashboard.
+                Send a calm update straight to your family’s coordination view.
               </p>
 
               {latestCheckIn && (
-                <div className={latestCheckIn.state === "fine" ? "panel-ok" : "panel-warn"} style={{ marginBottom: 12 }}>
+                <div
+                  className={latestCheckIn.state === "fine" ? "panel-ok" : "panel-warn"}
+                  style={{ marginBottom: 12 }}
+                >
                   <div className="alert-title-row">
-                    {latestCheckIn.state === "fine" ? <IconCheck size={16} /> : <IconAlert size={16} />}
-                    <span>{latestCheckIn.state === "fine" ? "Marked: Doing fine" : "Check-in requested"}</span>
+                    {latestCheckIn.state === "fine" ? (
+                      <IconCheck size={16} />
+                    ) : (
+                      <IconAlert size={16} />
+                    )}
+                    <span>
+                      {latestCheckIn.state === "fine"
+                        ? "Marked: Doing fine"
+                        : "Check-in requested"}
+                    </span>
                   </div>
-                  <p className="alert-body tabular">{formatTimeShort(latestCheckIn.created_at)}</p>
+                  <p className="alert-body tabular">
+                    {formatTimeShort(latestCheckIn.created_at)}
+                    {latestCheckIn.created_at
+                      ? ` · ${formatRelativeTime(latestCheckIn.created_at)}`
+                      : ""}
+                  </p>
+                </div>
+              )}
+
+              {checkInNotice && (
+                <div className="panel-ok notice-enter" role="status" style={{ marginBottom: 12 }}>
+                  <p className="alert-body">{checkInNotice}</p>
+                </div>
+              )}
+
+              {checkInError && (
+                <div className="panel-alert notice-enter" role="alert" style={{ marginBottom: 12 }}>
+                  <p className="alert-body">{checkInError}</p>
                 </div>
               )}
 
@@ -339,7 +549,7 @@ export default function OlderAdultView({
                   onClick={() => handleCheckIn("fine")}
                 >
                   <IconCheck size={16} />
-                  <span>I am fine</span>
+                  <span>{checkInBusy ? "Sending..." : "I am fine"}</span>
                 </button>
                 <button
                   type="button"
@@ -352,18 +562,24 @@ export default function OlderAdultView({
               </div>
             </section>
 
-            {/* Updates / Notifications */}
             <section>
               <div className="section-header-row">
-                <p className="section-label" style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+                <p
+                  className="section-label"
+                  style={{ display: "inline-flex", alignItems: "center", gap: 6 }}
+                >
                   <IconBell size={14} />
                   Updates for You
                 </p>
+                {unreadNotifCount > 0 && (
+                  <span className="badge badge-blue tabular">{unreadNotifCount} unread</span>
+                )}
               </div>
               <NotificationsPanel
                 notifications={notifications.slice(0, 5)}
                 onMarkRead={onMarkNotificationRead}
-                emptyText="No new updates yet."
+                onMarkAllRead={onMarkAllNotificationsRead}
+                emptyText="No new updates right now."
               />
             </section>
           </div>
@@ -372,8 +588,10 @@ export default function OlderAdultView({
     );
   }
 
-  /* ================= GET HELP TAB (Real AI Analyze + Voice) ================= */
+  /* ================= GET HELP TAB ================= */
   if (activeTab === "help") {
+    const hasActiveFilters = historyQuery.trim().length > 0 || historyStatus !== "all";
+
     return (
       <>
         <div>
@@ -406,6 +624,7 @@ export default function OlderAdultView({
                         key={opt.id}
                         type="button"
                         className={`choice-btn ${selectedCategory === opt.id ? "active" : ""}`}
+                        aria-pressed={selectedCategory === opt.id}
                         onClick={() => {
                           setSelectedCategory(opt.id);
                           setRequestText(opt.prompt);
@@ -421,10 +640,13 @@ export default function OlderAdultView({
 
                 {selectedCategory === "Medicines" && (
                   <div className="pharmacy-shortcut notice-enter">
-                    <div>
-                      <p className="item-title" style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                    <div style={{ minWidth: 0, flex: 1 }}>
+                      <p
+                        className="item-title"
+                        style={{ display: "inline-flex", alignItems: "center", gap: 6 }}
+                      >
                         <IconStore size={16} />
-                        Need a medicine refill?
+                        <span>Need a medicine refill?</span>
                       </p>
                       <p className="item-note">
                         Send directly to a Test Pharmacy (Demo — no real medicines ordered).
@@ -449,14 +671,23 @@ export default function OlderAdultView({
                     className="form-textarea"
                     placeholder="Example: I need an auto to go to the hospital."
                     value={requestText}
-                    onChange={(e) => {
-                      setRequestText(e.target.value);
+                    onChange={(event) => {
+                      setRequestText(event.target.value);
                       setHelpError("");
                     }}
                   />
                 </div>
 
-                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 10, flexWrap: "wrap", marginBottom: 14 }}>
+                <div
+                  style={{
+                    display: "flex",
+                    justifyContent: "space-between",
+                    alignItems: "flex-start",
+                    gap: 10,
+                    flexWrap: "wrap",
+                    marginBottom: 14,
+                  }}
+                >
                   <VoiceMicButton
                     label="Speak request"
                     onTranscript={(spoken) => {
@@ -467,7 +698,7 @@ export default function OlderAdultView({
                 </div>
 
                 {helpError && (
-                  <div className="panel-alert" style={{ marginBottom: 12 }}>
+                  <div className="panel-alert" role="alert" style={{ marginBottom: 12 }}>
                     <p className="alert-body">{helpError}</p>
                   </div>
                 )}
@@ -478,14 +709,16 @@ export default function OlderAdultView({
               </form>
             ) : (
               <form className="panel notice-enter" onSubmit={handleConfirmSend}>
-                <div className="panel-header" style={{ marginBottom: 10 }}>
+                <div className="panel-header" style={{ marginBottom: 12 }}>
                   <div>
                     <p className="section-label">Step 2 · Clarify & Confirm</p>
                     <h2 className="card-title">{analysis.category} Request</h2>
                   </div>
-                  <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                  <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
                     <span className="badge badge-blue">
-                      {analysis.source === "fallback" ? "Smart Check" : analysis.source.toUpperCase()}
+                      {analysis.source === "fallback"
+                        ? "Smart Check"
+                        : String(analysis.source || "AI").toUpperCase()}
                     </span>
                     <ReadAloudButton
                       text={
@@ -507,9 +740,9 @@ export default function OlderAdultView({
                       <IconAlert size={16} />
                       <span>Please fill in these missing details</span>
                     </div>
-                    <ul style={{ margin: "4px 0 0", paddingLeft: 18, fontSize: "0.9rem" }}>
-                      {analysis.clarification_questions.map((q) => (
-                        <li key={q}>{q}</li>
+                    <ul style={{ margin: "4px 0 0", paddingLeft: 18, fontSize: "0.89rem" }}>
+                      {analysis.clarification_questions.map((question) => (
+                        <li key={question}>{question}</li>
                       ))}
                     </ul>
                   </div>
@@ -524,8 +757,8 @@ export default function OlderAdultView({
                     className="form-input"
                     placeholder="e.g. City Hospital, Dadar"
                     value={destination}
-                    onChange={(e) => {
-                      setDestination(e.target.value);
+                    onChange={(event) => {
+                      setDestination(event.target.value);
                       setHelpError("");
                     }}
                   />
@@ -540,20 +773,22 @@ export default function OlderAdultView({
                     className="form-input"
                     placeholder="e.g. Today at 4:00 PM"
                     value={preferredTime}
-                    onChange={(e) => {
-                      setPreferredTime(e.target.value);
+                    onChange={(event) => {
+                      setPreferredTime(event.target.value);
                       setHelpError("");
                     }}
                   />
                 </div>
 
-                <div className="permission-box" style={{ marginBottom: 14 }}>
-                  <IconAlert size={16} />
-                  <span>{analysis.booking_disclaimer}</span>
+                <div className="permission-box" style={{ marginBottom: 14 }} role="note">
+                  <span style={{ flexShrink: 0, marginTop: 1 }}>
+                    <IconAlert size={16} />
+                  </span>
+                  <span>{analysis.booking_disclaimer || DEFAULT_BOOKING_DISCLAIMER}</span>
                 </div>
 
                 {helpError && (
-                  <div className="panel-alert" style={{ marginBottom: 12 }}>
+                  <div className="panel-alert" role="alert" style={{ marginBottom: 12 }}>
                     <p className="alert-body">{helpError}</p>
                   </div>
                 )}
@@ -578,28 +813,113 @@ export default function OlderAdultView({
             )}
           </div>
 
-          <section>
-            <p className="section-label">Your Request History</p>
+          <section style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+            <div className="section-header-row" style={{ marginBottom: 0 }}>
+              <p className="section-label">Your Request History</p>
+              <span className="field-note tabular">
+                Showing {filteredRequests.length} of {normalizedRequests.length}
+              </span>
+            </div>
+
+            <div className="toolbar-row">
+              <div className="search-wrap" style={{ maxWidth: "100%" }}>
+                <span className="search-icon" aria-hidden="true">
+                  <IconSearch size={16} />
+                </span>
+                <input
+                  type="search"
+                  className="search-input"
+                  placeholder="Search requests or place..."
+                  aria-label="Search request history"
+                  value={historyQuery}
+                  onChange={(event) => setHistoryQuery(event.target.value)}
+                />
+                {historyQuery && (
+                  <button
+                    type="button"
+                    className="search-clear"
+                    aria-label="Clear search"
+                    onClick={() => setHistoryQuery("")}
+                  >
+                    <IconX size={15} />
+                  </button>
+                )}
+              </div>
+            </div>
+
+            <div className="filter-bar" role="group" aria-label="Filter request history by status">
+              <button
+                type="button"
+                className={`filter-pill ${historyStatus === "all" ? "active" : ""}`}
+                aria-pressed={historyStatus === "all"}
+                onClick={() => setHistoryStatus("all")}
+              >
+                <span>All</span>
+                <span className="filter-count">{statusCounts.all}</span>
+              </button>
+              {STATUS_FILTER_KEYS.map((statusKey) => {
+                const meta = REQUEST_STATUS_META[statusKey];
+                const isActive = historyStatus === statusKey;
+                return (
+                  <button
+                    key={statusKey}
+                    type="button"
+                    className={`filter-pill ${isActive ? "active" : ""}`}
+                    aria-pressed={isActive}
+                    onClick={() => setHistoryStatus(statusKey)}
+                  >
+                    <span>{meta.label}</span>
+                    <span className="filter-count">{statusCounts[statusKey] || 0}</span>
+                  </button>
+                );
+              })}
+            </div>
+
             <div className="task-list">
-              {requests.length === 0 ? (
-                <div className="panel empty-state">No requests created yet.</div>
+              {filteredRequests.length === 0 ? (
+                <div className="panel empty-state">
+                  <p style={{ margin: 0 }}>
+                    {hasActiveFilters
+                      ? "No requests match your current search or status filter."
+                      : "No requests created yet."}
+                  </p>
+                  {hasActiveFilters && (
+                    <div className="empty-state-action">
+                      <button
+                        type="button"
+                        className="btn-outline-sm"
+                        onClick={clearHistoryFilters}
+                      >
+                        Clear filters
+                      </button>
+                    </div>
+                  )}
+                </div>
               ) : (
-                requests.map((req) => {
+                filteredRequests.map((req) => {
                   const meta = REQUEST_STATUS_META[req.status] || REQUEST_STATUS_META.pending;
                   return (
-                    <article key={req.id} className={`task-card ${req.status === "escalated" ? "is-escalated" : ""}`}>
+                    <article
+                      key={req.id}
+                      className={`task-card ${req.status === "escalated" ? "is-escalated" : ""}`}
+                    >
                       <div className="task-top">
-                        <div>
+                        <div style={{ minWidth: 0, flex: 1 }}>
                           <p className="item-title">{req.title}</p>
                           <div className="task-meta tabular" style={{ marginTop: 4 }}>
                             <span>{req.category}</span>
-                            <span>{req.destination}</span>
-                            <span>{req.preferred_time || req.preferredTime}</span>
+                            {req.destination && <span>{req.destination}</span>}
+                            {req.preferred_time && <span>{req.preferred_time}</span>}
                           </div>
                         </div>
                         <span className={`badge ${meta.cls}`}>{meta.label}</span>
                       </div>
-                      <p className="order-status-note">{req.status_note || req.statusNote}</p>
+
+                      <p className="item-note" style={{ margin: 0 }}>
+                        Assigned: {req.assigned_to}
+                      </p>
+
+                      {req.status_note && <p className="order-status-note">{req.status_note}</p>}
                     </article>
                   );
                 })
@@ -615,11 +935,11 @@ export default function OlderAdultView({
   if (activeTab === "medical") {
     return (
       <>
-        <div className="section-header-row">
+        <div className="section-header-row" style={{ marginBottom: 0 }}>
           <div>
             <h1 className="page-heading">Medical History & Pharmacy</h1>
             <p className="page-lead">
-              Keep health facts ready for visits, check off daily medicines, and place test refills.
+              Keep health facts ready for visits, track today’s medicines, and place test refills.
             </p>
           </div>
           {!showPharmacyPanel && (
@@ -634,55 +954,69 @@ export default function OlderAdultView({
           )}
         </div>
 
-        <MedicalSummaryCards medical={medical} />
+        <MedicalSummaryCards medical={normalizedMedical} />
 
-        {/* Daily Medicines + Pharmacy Order Panel */}
-        <section>
+        <section
+          id="oa-daily-meds"
+          tabIndex={-1}
+          style={{ scrollMarginTop: 84 }}
+          aria-label="Daily Medicines Checklist"
+        >
           <div className="section-header-row">
-            <p className="section-label" style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+            <p
+              className="section-label"
+              style={{ display: "inline-flex", alignItems: "center", gap: 6 }}
+            >
               <IconMedical size={14} />
-              Daily Medicines ({takenCount}/{medicines.length} taken today)
+              Daily Medicines ({takenCount}/{medicines.length} taken on {todayKey})
             </p>
+            <span className="field-note">Resets automatically each day</span>
           </div>
 
           <div className="panel-tight">
-            {medicines.map((med) => {
-              const checked = Boolean(takenMeds[med.name]);
-              return (
-                <label key={med.name} className={`med-row ${checked ? "is-taken" : ""}`}>
-                  <input
-                    type="checkbox"
-                    className="med-check"
-                    checked={checked}
-                    onChange={() => toggleMedTaken(med.name)}
-                  />
-                  <div style={{ flex: 1 }}>
-                    <p className="item-title">{med.name}</p>
-                    <p className="item-sub">{med.schedule}</p>
-                  </div>
-                  <span className="badge badge-blue">{med.purpose}</span>
-                </label>
-              );
-            })}
+            {medicines.length === 0 ? (
+              <div className="empty-state">No daily medicines listed yet.</div>
+            ) : (
+              medicines.map((med) => {
+                const checked = Boolean(takenMeds[med.name]);
+                return (
+                  <label key={med.name} className={`med-row ${checked ? "is-taken" : ""}`}>
+                    <input
+                      type="checkbox"
+                      className="med-check"
+                      checked={checked}
+                      onChange={() => toggleMedTaken(med.name)}
+                    />
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <p className="item-title">{med.name}</p>
+                      <p className="item-sub">{med.schedule}</p>
+                    </div>
+                    <span className="badge badge-blue">{med.purpose}</span>
+                  </label>
+                );
+              })
+            )}
           </div>
         </section>
 
         {showPharmacyPanel && (
-          <PharmacyOrderPanel
-            pharmacies={pharmacies}
-            isOffline={pharmacyOffline}
-            onPlaceOrder={onPlacePharmacyOrder}
-            onClose={() => setShowPharmacyPanel(false)}
-          />
+          <div id="oa-pharmacy-panel" tabIndex={-1} style={{ scrollMarginTop: 84 }}>
+            <PharmacyOrderPanel
+              pharmacies={pharmacies}
+              isOffline={pharmacyOffline}
+              onPlaceOrder={onPlacePharmacyOrder}
+              onClose={() => setShowPharmacyPanel(false)}
+            />
+          </div>
         )}
 
-        <section>
-          <div className="section-header-row">
-            <p className="section-label">Test Pharmacy Orders ({pharmacyOrders.length})</p>
-          </div>
+        <section aria-label="Test Pharmacy Order Tracking">
           {pharmacyOrders.length === 0 ? (
-            <div className="panel empty-state">
-              No test pharmacy orders yet. Tap “Order from Test Pharmacy” above to test the flow.
+            <div>
+              <p className="section-label">Test Pharmacy Orders (0)</p>
+              <div className="panel empty-state">
+                No test pharmacy orders yet. Select “Order from Test Pharmacy” above to test the demo flow.
+              </div>
             </div>
           ) : (
             <PharmacyOrderList

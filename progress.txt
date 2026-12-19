@@ -37,3 +37,18 @@
   - On `< 640px` mobile viewports, hide text labels inside topbar utility buttons (`.topbar-btn-label`) so page titles remain legible next to the connection pill.
   - Promote `createPortal` modal pattern and topbar mobile label hiding if building any future overlays or header buttons.
 ---
+
+## 2026-12-19 - US-003
+- Rebuilt `frontend/src/components/OlderAdultView.jsx` from scratch with calm neutral editorial layout reusing `KpiCard`, `ActivityTimeline`, `NotificationsPanel`, `MedicalSummaryCards`, `AuthorisedPeopleSection`, `PharmacyOrderPanel`, `PharmacyOrderList`, `VoiceMicButton`, and `ReadAloudButton`.
+- Added `getTimeGreeting()` greeting, 4 clickable `KpiCard`s (`Active Requests` -> `help`, `Daily Check-In` -> scrolls/focuses `#oa-checkin`, `Medicines Taken` -> switches to `medical` and scrolls/focuses `#oa-daily-meds`, `Trusted People` -> `people`), unified `ActivityTimeline`, and `NotificationsPanel` (accepting optional `onMarkAllNotificationsRead` for US-005).
+- Built Daily Check-In (`id="oa-checkin"`) with inline success notice and error handling (`role="status"` / `role="alert"`).
+- Built Get Help 2-step AI Analyze + Voice + Clarification + ReadAloud + Confirmation flow with honest non-Ola/Uber/Rapido disclaimer, Medicines category shortcut to Test Pharmacy, and searchable/status-filterable Request History using `REQUEST_STATUS_META` pills with counts and `Clear filters` empty state.
+- Scoped daily medicine checklist in `localStorage` by `getTodayKey()` (`care_circle_taken_meds_YYYY-MM-DD`) so it resets fresh every calendar day; wrapped `PharmacyOrderPanel` in `#oa-pharmacy-panel` with auto-scroll and avoided duplicating `PharmacyOrderList`'s section label when orders exist.
+- Normalized all request and medical reads with `normalizeRequest` and `normalizeMedical` (zero camelCase fallback chains).
+- Files changed: `frontend/src/components/OlderAdultView.jsx`, `prd.json`, `progress.txt`.
+- **Learnings for future iterations:**
+  - `PharmacyOrderList.jsx` renders its own `<p className="section-label">Test Pharmacy Orders</p>` when `orders.length > 0`; avoid rendering a second heading above it.
+  - On tab switches to a lower section (`#oa-daily-meds`, `#oa-pharmacy-panel`), trigger `scrollIntoView` inside `requestAnimationFrame` with `scrollMarginTop: 84` so the sticky topbar never covers the target.
+  - Keep search input placeholders concise (`"Search requests or place..."`) so they do not clip on `390px` mobile viewports.
+  - Minor follow-up items spotted during US-003 browser QA (for US-005 / US-006): slight spacing between pharmacy name and Delivery line in `PharmacyOrderList.jsx`, `AuthorisedPeopleSection` heading level (`h2` vs `h1`), and shorter mobile placeholder in `AuthorisedPeopleSection`.
+---
