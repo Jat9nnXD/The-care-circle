@@ -100,6 +100,10 @@ _rate_buckets: dict[str, list[float]] = defaultdict(list)
 def _check_rate_limit(request: Request) -> None:
     client_ip = request.client.host if request.client else "unknown"
     now = time.monotonic()
+    if len(_rate_buckets) > 500:
+        stale_ips = [ip for ip, ts_list in _rate_buckets.items() if not ts_list or now - ts_list[-1] >= _RATE_LIMIT_WINDOW_SEC]
+        for ip in stale_ips:
+            _rate_buckets.pop(ip, None)
     recent = [ts for ts in _rate_buckets[client_ip] if now - ts < _RATE_LIMIT_WINDOW_SEC]
     if len(recent) >= _RATE_LIMIT_MAX_REQUESTS:
         _rate_buckets[client_ip] = recent
@@ -220,7 +224,8 @@ def register_with_password(payload: RegisterInput, request: Request) -> AuthSess
     if username in _DEFAULT_CREDENTIALS or username in _CUSTOM_CREDENTIALS:
         raise HTTPException(status_code=409, detail="This User ID is already taken. Please choose another.")
 
-    phone_value = payload.phone.strip() or f"999{abs(hash(username)) % 10000000:07d}"
+    phone_hash = int(hashlib.sha256(username.encode("utf-8")).hexdigest()[:8], 16)
+    phone_value = payload.phone.strip() or f"999{phone_hash % 10000000:07d}"
     try:
         user = store.register_profile(
             phone=phone_value,
@@ -322,8 +327,8 @@ async def stream_care_events(
 
 # -------------------- Profiles --------------------
 @app.get("/api/profiles", response_model=list[Profile], tags=["Profiles"])
-def list_profiles() -> list[Profile]:
-    """Return the three demo user role profiles (Older Adult, Family, Caregiver)."""
+def list_profiles(_current_user: Profile = Depends(require_auth)) -> list[Profile]:
+    """Return user role profiles (authentication required)."""
     return store.list_profiles()
 
 

@@ -861,7 +861,7 @@ class SupabaseStore:
             return None
         if "medications" in self.pending_migrations:
             return self._get_fallback_mem().log_medication(med_id, payload)
-        target_date = payload.log_date or datetime.now().strftime("%Y-%m-%d")
+        target_date = payload.log_date or datetime.now(timezone(timedelta(hours=5, minutes=30))).strftime("%Y-%m-%d")
         now = utc_now_iso()
         existing_rows = self._request(
             "GET",
@@ -970,8 +970,9 @@ class SupabaseStore:
         ]
 
     def check_missed_medications(self, patient_id: str = "older_adult") -> list[MedicationLog]:
-        today_str = datetime.now().strftime("%Y-%m-%d")
-        now_hhmm = datetime.now().strftime("%H:%M")
+        ist_now = datetime.now(timezone(timedelta(hours=5, minutes=30)))
+        today_str = ist_now.strftime("%Y-%m-%d")
+        now_hhmm = ist_now.strftime("%H:%M")
         meds = self.list_medications(patient_id=patient_id, log_date=today_str)
         if "medications" in self.pending_migrations:
             missed = self._get_fallback_mem().check_missed_medications(patient_id=patient_id)
@@ -1182,7 +1183,7 @@ class SupabaseStore:
         return existing
 
     def check_appointment_reminders(self, patient_id: str = "older_adult") -> list[Appointment]:
-        today = datetime.now().date()
+        today = datetime.now(timezone(timedelta(hours=5, minutes=30))).date()
         today_str = today.isoformat()
         tomorrow_str = (today + timedelta(days=1)).isoformat()
         appts = self.list_appointments(patient_id=patient_id)

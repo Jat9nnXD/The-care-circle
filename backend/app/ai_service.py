@@ -738,7 +738,19 @@ def _execute_voice_tool(
         if not med and medications:
             pending_meds = [m for m in medications if m.today_status != "taken"]
             if pending_meds:
-                med = pending_meds[0]
+                from datetime import datetime, timezone
+
+                ist_now = datetime.now(timezone(timedelta(hours=5, minutes=30)))
+                now_mins = ist_now.hour * 60 + ist_now.minute
+
+                def _dist_to_now(m: MedicationWithStatus) -> int:
+                    try:
+                        hh, mm = (int(x) for x in str(m.schedule_time).split(":")[:2])
+                        return abs((hh * 60 + mm) - now_mins)
+                    except Exception:
+                        return 9999
+
+                med = min(pending_meds, key=_dist_to_now)
         if not med:
             return (
                 {"ok": False, "error": f"No prescribed medication matched '{med_query}'."},
