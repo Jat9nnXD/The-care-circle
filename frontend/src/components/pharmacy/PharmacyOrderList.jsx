@@ -4,7 +4,7 @@ import {
   IconShield,
   IconStore,
   IconTruck,
-} from "./Icons";
+} from "../ui/Icons";
 
 const STATUS_META = {
   sent: { label: "Sent", cls: "badge-warn" },

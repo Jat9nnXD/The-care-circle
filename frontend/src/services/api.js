@@ -119,6 +119,11 @@ export function checkHealth() {
   return requestJson("/health");
 }
 
+export function fetchBootstrap(patientId = "older_adult") {
+  const qs = patientId ? `?patient_id=${encodeURIComponent(patientId)}` : "";
+  return requestJson(`/api/bootstrap${qs}`);
+}
+
 export function fetchProfiles() {
   return requestJson("/api/profiles");
 }

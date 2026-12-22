@@ -6,8 +6,8 @@ import {
   IconPeople,
   IconShield,
   IconUser,
-} from "../components/Icons";
-import { loginUser, registerUser } from "../api";
+} from "../components/ui/Icons";
+import { loginUser, registerUser } from "../services/api";
 
 const ROLE_OPTIONS = [
   {

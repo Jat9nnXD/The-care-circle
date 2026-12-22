@@ -146,13 +146,16 @@ class SupabaseStore:
         self._fallback_mem: Any = None
         self.pending_migrations: set[str] = set()
         self._thread_local = threading.local()
+        self._session_cache: dict[str, tuple[float, Profile]] = {}
+        self._session_cache_lock = threading.Lock()
+        self._session_cache_ttl = 30.0
 
     def _get_client(self) -> httpx.Client:
         client = getattr(self._thread_local, "client", None)
         if client is None or client.is_closed:
             client = httpx.Client(
                 timeout=15.0,
-                limits=httpx.Limits(max_keepalive_connections=5, max_connections=10),
+                limits=httpx.Limits(max_keepalive_connections=12, max_connections=20),
             )
             self._thread_local.client = client
         return client
@@ -1369,6 +1372,15 @@ class SupabaseStore:
             raise
 
     def get_session_user(self, token: str) -> Profile | None:
+        now = datetime.now(timezone.utc).timestamp()
+        with self._session_cache_lock:
+            cached = self._session_cache.get(token)
+            if cached is not None:
+                expires_at_cache, cached_profile = cached
+                if now < expires_at_cache:
+                    return cached_profile
+                self._session_cache.pop(token, None)
+
         if "user_sessions" in self.pending_migrations:
             sess = self._get_fallback_mem().user_sessions.get(token)
             if not sess:
@@ -1385,12 +1397,23 @@ class SupabaseStore:
         if not rows:
             return None
         sess = rows[0]
-        if datetime.now(timezone.utc).timestamp() > _iso_to_epoch(str(sess["expires_at"])):
+        sess_exp = _iso_to_epoch(str(sess["expires_at"]))
+        if now > sess_exp:
             self._request("DELETE", "user_sessions", params={"token": f"eq.{token}"})
             return None
-        return self.get_profile(sess["user_id"])
+        profile = self.get_profile(sess["user_id"])
+        if profile is not None:
+            with self._session_cache_lock:
+                if len(self._session_cache) > 1000:
+                    expired = [k for k, (exp, _) in self._session_cache.items() if now >= exp]
+                    for k in expired:
+                        self._session_cache.pop(k, None)
+                self._session_cache[token] = (min(sess_exp, now + self._session_cache_ttl), profile)
+        return profile
 
     def delete_session(self, token: str) -> None:
+        with self._session_cache_lock:
+            self._session_cache.pop(token, None)
         if "user_sessions" in self.pending_migrations:
             self._get_fallback_mem().user_sessions.pop(token, None)
             return

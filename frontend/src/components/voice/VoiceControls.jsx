@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { IconMic, IconVolume } from "./Icons";
+import { IconMic, IconVolume } from "../ui/Icons";
 
 /* Real Web Speech API helpers (STT + TTS) with honest fallback messaging */
 

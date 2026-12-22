@@ -9,8 +9,8 @@ import {
   IconMapPin,
   IconPlus,
   IconTrash,
-} from "./Icons";
-import { ConfirmModal } from "./shared";
+} from "../ui/Icons";
+import { ConfirmModal } from "../ui/shared";
 
 export default function AppointmentsView({
   appointments = [],

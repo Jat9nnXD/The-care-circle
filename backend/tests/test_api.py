@@ -521,41 +521,45 @@ class CareCircleApiTests(unittest.TestCase):
             r_reset = self.client.post("/api/admin/reset-demo-data")
             self.assertEqual(r_reset.status_code, 403)
 
-    def test_phone_otp_register_login_and_logout(self) -> None:
-        # Unregistered login should fail cleanly
-        r_missing = self.client.post(
-            "/api/auth/send-otp",
-            json={"phone": "9999988888", "mode": "login"},
+    def test_password_auth_register_login_and_logout(self) -> None:
+        # Wrong credentials should fail with 401
+        r_bad = self.client.post(
+            "/api/auth/login",
+            json={"username": "asha1", "password": "wrongpassword"},
         )
-        self.assertEqual(r_missing.status_code, 404)
+        self.assertEqual(r_bad.status_code, 401)
 
         # Register new user
-        r_reg_otp = self.client.post(
-            "/api/auth/send-otp",
-            json={"phone": "9999988888", "mode": "register"},
-        )
-        self.assertEqual(r_reg_otp.status_code, 200)
-        dev_otp = r_reg_otp.json()["dev_otp"]
-        self.assertEqual(len(dev_otp), 6)
-
-        r_verify = self.client.post(
-            "/api/auth/verify-otp",
+        r_reg = self.client.post(
+            "/api/auth/register",
             json={
+                "username": "sunitajoshi1",
+                "password": "securepassword123",
                 "phone": "9999988888",
-                "otp": dev_otp,
-                "mode": "register",
                 "name": "Sunita Joshi",
                 "role": "older_adult",
                 "age": 70,
                 "blood_group": "B+",
             },
         )
-        self.assertEqual(r_verify.status_code, 200)
-        session = r_verify.json()
+        self.assertEqual(r_reg.status_code, 201)
+        session = r_reg.json()
         self.assertTrue(session["is_new_user"])
         self.assertEqual(session["user"]["name"], "Sunita Joshi")
         token = session["token"]
         new_user_id = session["user"]["id"]
+
+        # Duplicate User ID should fail cleanly with 409
+        r_dup = self.client.post(
+            "/api/auth/register",
+            json={
+                "username": "sunitajoshi1",
+                "password": "anotherpassword",
+                "name": "Sunita Duplicate",
+                "role": "older_adult",
+            },
+        )
+        self.assertEqual(r_dup.status_code, 409)
 
         # Verify session token and initialized medical history
         r_me = self.client.get("/api/auth/me", headers={"Authorization": f"Bearer {token}"})
@@ -572,22 +576,13 @@ class CareCircleApiTests(unittest.TestCase):
         r_me_after = self.client.get("/api/auth/me", headers={"Authorization": f"Bearer {token}"})
         self.assertEqual(r_me_after.status_code, 401)
 
-        # Login with seeded number (Asha Mehta)
-        r_login_otp = self.client.post(
-            "/api/auth/send-otp",
-            json={"phone": "9820111223", "mode": "login"},
+        # Login with seeded credentials (Asha Mehta)
+        r_login = self.client.post(
+            "/api/auth/login",
+            json={"username": "asha1", "password": "asha1234"},
         )
-        self.assertEqual(r_login_otp.status_code, 200)
-        r_login_verify = self.client.post(
-            "/api/auth/verify-otp",
-            json={
-                "phone": "9820111223",
-                "otp": r_login_otp.json()["dev_otp"],
-                "mode": "login",
-            },
-        )
-        self.assertEqual(r_login_verify.status_code, 200)
-        self.assertEqual(r_login_verify.json()["user"]["name"], "Asha Mehta")
+        self.assertEqual(r_login.status_code, 200)
+        self.assertEqual(r_login.json()["user"]["name"], "Asha Mehta")
 
     def test_auth_enforcement_and_role_guards(self) -> None:
         # Unauthenticated access to sensitive medical, medication, and Olostep routes must fail with 401
@@ -669,6 +664,32 @@ class CareCircleApiTests(unittest.TestCase):
         self.assertEqual(r_sos.status_code, 201)
         self.assertEqual(r_sos.json()["urgency"], "Urgent")
         self.assertEqual(r_sos.json()["status"], "assigned")
+
+    def test_bootstrap_endpoint_auth_and_payload(self) -> None:
+        self.assertEqual(self.anon_client.get("/api/bootstrap").status_code, 401)
+        # Older adult cannot bootstrap another patient's data
+        self.assertEqual(self.oa_client.get("/api/bootstrap?patient_id=other_patient").status_code, 403)
+
+        r = self.client.get("/api/bootstrap?patient_id=older_adult")
+        self.assertEqual(r.status_code, 200)
+        body = r.json()
+        for key in (
+            "profiles",
+            "medical",
+            "requests",
+            "authorised_people",
+            "check_ins",
+            "pharmacies",
+            "pharmacy_orders",
+            "medications",
+            "medication_logs",
+            "appointments",
+            "notifications_by_role",
+        ):
+            self.assertIn(key, body)
+        self.assertIn("older_adult", body["notifications_by_role"])
+        self.assertIn("family", body["notifications_by_role"])
+        self.assertIn("caregiver", body["notifications_by_role"])
 
 
 if __name__ == "__main__":

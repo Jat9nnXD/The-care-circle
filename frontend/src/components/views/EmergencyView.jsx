@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { IconAlert, IconArrowLeft, IconCheck, IconPhone, IconShield } from "./Icons";
+import { IconAlert, IconArrowLeft, IconCheck, IconPhone, IconShield } from "../ui/Icons";
 
 export default function EmergencyView({
   user,

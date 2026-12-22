@@ -15,7 +15,7 @@ import {
   IconTrash,
   IconX,
 } from "./Icons";
-import { formatRelativeTime } from "../utils/format";
+import { formatRelativeTime } from "../../utils/format";
 
 /* ---------- Accessible Confirmation Dialog ---------- */
 export function ConfirmModal({

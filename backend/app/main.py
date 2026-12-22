@@ -10,6 +10,7 @@ Interactive API test page (Swagger UI):
 """
 
 from collections import defaultdict
+from concurrent.futures import ThreadPoolExecutor
 import asyncio
 import hashlib
 import hmac
@@ -19,6 +20,7 @@ import time
 import httpx
 from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import JSONResponse, Response, StreamingResponse
 
 from . import config, olostep_service
@@ -84,6 +86,7 @@ app = FastAPI(
     openapi_url=None if config.IS_PRODUCTION else "/openapi.json",
 )
 
+app.add_middleware(GZipMiddleware, minimum_size=500)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=config.ALLOWED_ORIGINS,
@@ -323,6 +326,80 @@ async def stream_care_events(
             "X-Accel-Buffering": "no",
         },
     )
+
+
+# -------------------- Fast Bootstrap (Single-Request Dashboard Sync) --------------------
+_bootstrap_executor = ThreadPoolExecutor(max_workers=8, thread_name_prefix="bootstrap")
+
+
+@app.get("/api/bootstrap", tags=["Health"])
+def get_bootstrap_data(
+    patient_id: str | None = Query(default=None),
+    current_user: Profile = Depends(require_auth),
+) -> dict[str, object]:
+    """
+    Return all dashboard state in a single compressed response instead of 14
+    separate browser HTTP requests. Reads execute in parallel server-side over
+    pooled keep-alive connections.
+    """
+    target_patient_id = (
+        patient_id or ("older_adult" if current_user.role != "older_adult" else current_user.id)
+    ).strip()
+    _ensure_patient_access(current_user, target_patient_id)
+
+    def _safe_profiles() -> list[Profile]:
+        try:
+            return store.list_profiles()
+        except Exception:
+            return []
+
+    def _safe_family_links() -> FamilyLinksResult | None:
+        try:
+            return store.get_family_links(current_user)
+        except Exception:
+            return None
+
+    futures = {
+        "profiles": _bootstrap_executor.submit(_safe_profiles),
+        "medical": _bootstrap_executor.submit(store.get_medical_history, target_patient_id),
+        "requests": _bootstrap_executor.submit(store.list_requests),
+        "authorised_people": _bootstrap_executor.submit(store.list_authorised_people),
+        "check_ins": _bootstrap_executor.submit(store.list_check_ins),
+        "pharmacies": _bootstrap_executor.submit(store.list_pharmacies),
+        "pharmacy_orders": _bootstrap_executor.submit(store.list_pharmacy_orders),
+        "medications": _bootstrap_executor.submit(store.list_medications, target_patient_id),
+        "medication_logs": _bootstrap_executor.submit(store.list_medication_logs, target_patient_id),
+        "appointments": _bootstrap_executor.submit(store.list_appointments, target_patient_id),
+        "notifications": _bootstrap_executor.submit(store.list_notifications),
+        "family_links": _bootstrap_executor.submit(_safe_family_links),
+    }
+
+    all_notifications = futures["notifications"].result()
+    notifications_by_role: dict[str, list[NotificationItem]] = {
+        "older_adult": [],
+        "family": [],
+        "caregiver": [],
+    }
+    for item in all_notifications:
+        bucket = notifications_by_role.get(item.target_role)
+        if bucket is not None:
+            bucket.append(item)
+
+    return {
+        "patient_id": target_patient_id,
+        "profiles": futures["profiles"].result(),
+        "medical": futures["medical"].result(),
+        "requests": futures["requests"].result(),
+        "authorised_people": futures["authorised_people"].result(),
+        "check_ins": futures["check_ins"].result(),
+        "pharmacies": futures["pharmacies"].result(),
+        "pharmacy_orders": futures["pharmacy_orders"].result(),
+        "medications": futures["medications"].result(),
+        "medication_logs": futures["medication_logs"].result(),
+        "appointments": futures["appointments"].result(),
+        "notifications_by_role": notifications_by_role,
+        "family_links": futures["family_links"].result(),
+    }
 
 
 # -------------------- Profiles --------------------

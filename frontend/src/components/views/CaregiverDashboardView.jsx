@@ -9,16 +9,16 @@ import {
   IconHeart,
   IconPill,
   IconSearch,
-} from "./Icons";
+} from "../ui/Icons";
 import {
   ActivityTimeline,
   AuthorisedPeopleSection,
   KpiCard,
   MedicalSummaryCards,
   NotificationsPanel,
-} from "./shared";
-import PharmacyOrderList from "./PharmacyOrderList";
-import { REQUEST_STATUS_META, formatRelativeTime, getTimeGreeting } from "../utils/format";
+} from "../ui/shared";
+import PharmacyOrderList from "../pharmacy/PharmacyOrderList";
+import { REQUEST_STATUS_META, formatRelativeTime, getTimeGreeting } from "../../utils/format";
 
 export default function CaregiverDashboardView({
   user,

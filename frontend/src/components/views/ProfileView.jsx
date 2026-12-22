@@ -6,9 +6,9 @@ import {
   IconPhone,
   IconShield,
   IconUser,
-} from "./Icons";
-import { MedicalSummaryCards } from "./shared";
-import FamilyConnectCard from "./FamilyConnectCard";
+} from "../ui/Icons";
+import { MedicalSummaryCards } from "../ui/shared";
+import FamilyConnectCard from "../ui/FamilyConnectCard";
 
 export default function ProfileView({
   user,
@@ -123,7 +123,7 @@ export default function ProfileView({
             <div>
               <p style={{ margin: 0, fontWeight: 600 }}>Registered Phone</p>
               <p style={{ margin: 0, fontSize: "0.86rem", color: "var(--ink-secondary)" }}>
-                {user.phone || "Phone verified via OTP"}
+                {user.phone || "Not provided"}
               </p>
             </div>
             <span className="cc-badge cc-badge-ok">

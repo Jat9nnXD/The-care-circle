@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
-import { IconAlert, IconCheck, IconMic, IconSend, IconShield, IconSparkles, IconVolume } from "./Icons";
-import { ReadAloudButton } from "./VoiceControls";
+import { IconAlert, IconCheck, IconMic, IconSend, IconShield, IconSparkles, IconVolume } from "../ui/Icons";
+import { ReadAloudButton } from "../voice/VoiceControls";
 
 const QUICK_COMMANDS = [
   { label: "I took my BP tablet", lang: "en-IN" },

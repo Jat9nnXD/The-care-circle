@@ -7,8 +7,8 @@ import {
   IconPill,
   IconSearch,
   IconX,
-} from "./Icons";
-import { normalizeMedical, normalizeRequest, REQUEST_STATUS_META } from "../utils/format";
+} from "../ui/Icons";
+import { normalizeMedical, normalizeRequest, REQUEST_STATUS_META } from "../../utils/format";
 
 const CATEGORIES = [
   { id: "all", label: "All" },

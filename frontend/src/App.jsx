@@ -1,22 +1,22 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import AppShell from "./components/AppShell";
+import AppShell from "./components/layout/AppShell";
 import LoginPage from "./pages/LoginPage";
-import OlderAdultView from "./components/OlderAdultView";
-import CaregiverDashboardView from "./components/CaregiverDashboardView";
-import CareMedicationView from "./components/CareMedicationView";
-import AppointmentsView from "./components/AppointmentsView";
-import TalkToCareCircleView from "./components/TalkToCareCircleView";
-import VoiceAssistantSheet from "./components/VoiceAssistantSheet";
-import SearchView from "./components/SearchView";
-import ProfileView from "./components/ProfileView";
-import EmergencyView from "./components/EmergencyView";
+import OlderAdultView from "./components/views/OlderAdultView";
+import CaregiverDashboardView from "./components/views/CaregiverDashboardView";
+import CareMedicationView from "./components/views/CareMedicationView";
+import AppointmentsView from "./components/views/AppointmentsView";
+import TalkToCareCircleView from "./components/views/TalkToCareCircleView";
+import VoiceAssistantSheet from "./components/voice/VoiceAssistantSheet";
+import SearchView from "./components/views/SearchView";
+import ProfileView from "./components/views/ProfileView";
+import EmergencyView from "./components/views/EmergencyView";
 import {
   IconHeart,
   IconHome,
   IconMic,
   IconSearch,
   IconUser,
-} from "./components/Icons";
+} from "./components/ui/Icons";
 import {
   addAuthorisedPerson,
   analyzeCareRequest,
@@ -35,6 +35,7 @@ import {
   escalateCareRequest,
   fetchAppointments,
   fetchAuthorisedPeople,
+  fetchBootstrap,
   fetchCheckIns,
   fetchCurrentUser,
   fetchFamilyLinks,
@@ -62,7 +63,7 @@ import {
   updateAppointment,
   updateCareRequestStatus,
   updatePharmacyOrderStatus,
-} from "./api";
+} from "./services/api";
 import {
   INITIAL_AUTHORISED_PEOPLE,
   INITIAL_REQUESTS,
@@ -225,55 +226,92 @@ export default function App() {
       if (!quiet) setRefreshing(true);
       const run = (async () => {
         try {
-          const [
-            profRes,
-            medRes,
-            reqRes,
-            peopleRes,
-            checkRes,
-            pharmRes,
-            orderRes,
-            medsRes,
-            medLogsRes,
-            apptRes,
-            nOld,
-            nFam,
-            nCare,
-            famLinksRes,
-          ] = await Promise.all([
-            fetchProfiles().catch(() => []),
-            fetchMedicalHistory(activePatientId),
-            fetchRequests(),
-            fetchAuthorisedPeople(),
-            fetchCheckIns(),
-            fetchPharmacies(),
-            fetchPharmacyOrders(),
-            fetchMedications(activePatientId),
-            fetchMedicationLogs(activePatientId),
-            fetchAppointments(activePatientId),
-            fetchNotifications("older_adult"),
-            fetchNotifications("family"),
-            fetchNotifications("caregiver"),
-            fetchFamilyLinks().catch(() => null),
-          ]);
+          let payload = null;
+          try {
+            payload = await fetchBootstrap(activePatientId);
+          } catch (bootErr) {
+            // Backward-compatible fallback if talking to an older backend without /api/bootstrap
+            if (bootErr?.status !== 404) throw bootErr;
+          }
 
           if (!userRef.current) return;
-          if (Array.isArray(profRes)) setProfiles(profRes);
-          if (famLinksRes) setFamilyLinks(famLinksRes);
-          setMedical(normalizeMedical(medRes));
-          setRequests(Array.isArray(reqRes) ? reqRes.map(normalizeRequest) : []);
-          setAuthorisedPeople(Array.isArray(peopleRes) ? peopleRes : []);
-          setCheckIns(Array.isArray(checkRes) ? checkRes : []);
-          if (Array.isArray(pharmRes) && pharmRes.length > 0) setPharmacies(pharmRes);
-          setPharmacyOrders(Array.isArray(orderRes) ? orderRes : []);
-          setMedications(Array.isArray(medsRes) ? medsRes : []);
-          setMedicationLogs(Array.isArray(medLogsRes) ? medLogsRes : []);
-          setAppointments(Array.isArray(apptRes) ? apptRes : []);
-          setNotificationsByRole({
-            older_adult: Array.isArray(nOld) ? nOld : [],
-            family: Array.isArray(nFam) ? nFam : [],
-            caregiver: Array.isArray(nCare) ? nCare : [],
-          });
+
+          if (payload) {
+            if (Array.isArray(payload.profiles)) setProfiles(payload.profiles);
+            if (payload.family_links) setFamilyLinks(payload.family_links);
+            setMedical(normalizeMedical(payload.medical));
+            setRequests(Array.isArray(payload.requests) ? payload.requests.map(normalizeRequest) : []);
+            setAuthorisedPeople(Array.isArray(payload.authorised_people) ? payload.authorised_people : []);
+            setCheckIns(Array.isArray(payload.check_ins) ? payload.check_ins : []);
+            if (Array.isArray(payload.pharmacies) && payload.pharmacies.length > 0) {
+              setPharmacies(payload.pharmacies);
+            }
+            setPharmacyOrders(Array.isArray(payload.pharmacy_orders) ? payload.pharmacy_orders : []);
+            setMedications(Array.isArray(payload.medications) ? payload.medications : []);
+            setMedicationLogs(Array.isArray(payload.medication_logs) ? payload.medication_logs : []);
+            setAppointments(Array.isArray(payload.appointments) ? payload.appointments : []);
+            setNotificationsByRole({
+              older_adult: Array.isArray(payload.notifications_by_role?.older_adult)
+                ? payload.notifications_by_role.older_adult
+                : [],
+              family: Array.isArray(payload.notifications_by_role?.family)
+                ? payload.notifications_by_role.family
+                : [],
+              caregiver: Array.isArray(payload.notifications_by_role?.caregiver)
+                ? payload.notifications_by_role.caregiver
+                : [],
+            });
+          } else {
+            const [
+              profRes,
+              medRes,
+              reqRes,
+              peopleRes,
+              checkRes,
+              pharmRes,
+              orderRes,
+              medsRes,
+              medLogsRes,
+              apptRes,
+              nOld,
+              nFam,
+              nCare,
+              famLinksRes,
+            ] = await Promise.all([
+              fetchProfiles().catch(() => []),
+              fetchMedicalHistory(activePatientId),
+              fetchRequests(),
+              fetchAuthorisedPeople(),
+              fetchCheckIns(),
+              fetchPharmacies(),
+              fetchPharmacyOrders(),
+              fetchMedications(activePatientId),
+              fetchMedicationLogs(activePatientId),
+              fetchAppointments(activePatientId),
+              fetchNotifications("older_adult"),
+              fetchNotifications("family"),
+              fetchNotifications("caregiver"),
+              fetchFamilyLinks().catch(() => null),
+            ]);
+
+            if (!userRef.current) return;
+            if (Array.isArray(profRes)) setProfiles(profRes);
+            if (famLinksRes) setFamilyLinks(famLinksRes);
+            setMedical(normalizeMedical(medRes));
+            setRequests(Array.isArray(reqRes) ? reqRes.map(normalizeRequest) : []);
+            setAuthorisedPeople(Array.isArray(peopleRes) ? peopleRes : []);
+            setCheckIns(Array.isArray(checkRes) ? checkRes : []);
+            if (Array.isArray(pharmRes) && pharmRes.length > 0) setPharmacies(pharmRes);
+            setPharmacyOrders(Array.isArray(orderRes) ? orderRes : []);
+            setMedications(Array.isArray(medsRes) ? medsRes : []);
+            setMedicationLogs(Array.isArray(medLogsRes) ? medLogsRes : []);
+            setAppointments(Array.isArray(apptRes) ? apptRes : []);
+            setNotificationsByRole({
+              older_adult: Array.isArray(nOld) ? nOld : [],
+              family: Array.isArray(nFam) ? nFam : [],
+              caregiver: Array.isArray(nCare) ? nCare : [],
+            });
+          }
           setLastSyncedAt(new Date().toISOString());
           setApiOnline(true);
         } catch {
@@ -313,17 +351,27 @@ export default function App() {
   useEffect(() => {
     if (!user) return undefined;
 
-    async function runAutoAndSync() {
+    function runAutoAndSync() {
+      // Load dashboard immediately without blocking on automation checks
+      syncAll({ quiet: true });
       const now = Date.now();
       if (now - lastAutoCheckRef.current >= 30000) {
         lastAutoCheckRef.current = now;
-        try {
-          await runAutomationChecks(activePatientId);
-        } catch {
-          // Non-fatal
-        }
+        runAutomationChecks(activePatientId)
+          .then((res) => {
+            const changed =
+              (res?.missed_medications_detected || 0) > 0 ||
+              (res?.upcoming_appointments_detected || 0) > 0 ||
+              (res?.auto_assigned_tasks?.length || 0) > 0 ||
+              (res?.escalated_requests?.length || 0) > 0;
+            if (changed && userRef.current) {
+              syncAll({ quiet: true });
+            }
+          })
+          .catch(() => {
+            // Non-fatal
+          });
       }
-      await syncAll({ quiet: true });
     }
 
     const initialTimer = setTimeout(runAutoAndSync, 0);

@@ -8,11 +8,11 @@ import {
   IconPlus,
   IconStore,
   IconTrash,
-} from "./Icons";
-import PharmacyOrderList from "./PharmacyOrderList";
-import PharmacyOrderPanel from "./PharmacyOrderPanel";
-import { ConfirmModal, MedicalSummaryCards } from "./shared";
-import { formatRelativeTime } from "../utils/format";
+} from "../ui/Icons";
+import PharmacyOrderList from "../pharmacy/PharmacyOrderList";
+import PharmacyOrderPanel from "../pharmacy/PharmacyOrderPanel";
+import { ConfirmModal, MedicalSummaryCards } from "../ui/shared";
+import { formatRelativeTime } from "../../utils/format";
 
 const MED_STATUS_META = {
   taken: { label: "Taken", cls: "cc-badge-ok" },

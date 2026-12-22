@@ -14,8 +14,8 @@ import {
   IconRefresh,
   IconWifiOff,
   IconX,
-} from "./Icons";
-import { formatRelativeTime } from "../utils/format";
+} from "../ui/Icons";
+import { formatRelativeTime } from "../../utils/format";
 
 export default function AppShell({
   user,

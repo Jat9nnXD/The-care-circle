@@ -8,8 +8,8 @@ import {
   IconShield,
   IconStore,
   IconTruck,
-} from "./Icons";
-import { MEDICAL_PROFILE } from "../data/mockData";
+} from "../ui/Icons";
+import { MEDICAL_PROFILE } from "../../data/mockData";
 
 export default function PharmacyOrderPanel({
   pharmacies,

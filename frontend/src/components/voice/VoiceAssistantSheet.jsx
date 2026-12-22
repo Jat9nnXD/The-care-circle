@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { fetchAssistantSpeechBlob } from "../api";
+import { fetchAssistantSpeechBlob } from "../../services/api";
 import {
   IconAlert,
   IconCheck,
@@ -9,7 +9,7 @@ import {
   IconSparkles,
   IconVolume,
   IconX,
-} from "./Icons";
+} from "../ui/Icons";
 
 const QUICK_CHIPS = [
   { label: "I took my BP tablet", lang: "en-IN" },

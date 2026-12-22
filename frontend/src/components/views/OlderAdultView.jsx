@@ -1,5 +1,5 @@
 import { useState } from "react";
-import seniorsHero from "../assets/seniors-hero.jpg";
+import seniorsHero from "../../assets/seniors-hero.jpg";
 import {
   IconAlert,
   IconCalendar,
@@ -12,10 +12,10 @@ import {
   IconSend,
   IconShield,
   IconSmile,
-} from "./Icons";
-import { ActivityTimeline, AuthorisedPeopleSection, NotificationsPanel } from "./shared";
-import FamilyConnectCard from "./FamilyConnectCard";
-import { REQUEST_STATUS_META, formatRelativeTime, getTimeGreeting } from "../utils/format";
+} from "../ui/Icons";
+import { ActivityTimeline, AuthorisedPeopleSection, NotificationsPanel } from "../ui/shared";
+import FamilyConnectCard from "../ui/FamilyConnectCard";
+import { REQUEST_STATUS_META, formatRelativeTime, getTimeGreeting } from "../../utils/format";
 
 export default function OlderAdultView({
   user,
